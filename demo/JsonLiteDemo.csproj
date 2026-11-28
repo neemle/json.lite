@@ -13,7 +13,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Neemle.JsonLite" Version="0.1.0-pre.1" />
+    <PackageReference Include="Neemle.JsonLite" Version="0.1.0-pre.2" />
   </ItemGroup>
 
 </Project>

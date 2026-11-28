@@ -19,7 +19,12 @@
 - **Constructor.** `[JsonConstructor]` if present; otherwise a public parameterless constructor; otherwise the only
   public constructor (a record's copy constructor does not count). Each parameter binds to the property of the same name,
   ignoring case; a parameter's default value is used when its member is absent.
+  A parameter bound to a `[JsonIgnore]` member receives its default value on read, as System.Text.Json passes it.
 - **`init` and `required`.** Set in the object initializer. A missing `required` member is refused.
+- **`[JsonRequired]`.** A missing member that carries it is refused, as for `required`; the member is assigned the way its
+  accessor allows (constructor, `init` or setter).
+- **`[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]`** on a type refuses a member the type does not
+  map (a get-only property counts as mapped and is skipped). Without it an unknown member is skipped.
 - **Settable properties.** Assigned only when present in the input, so initializer defaults survive.
 - **Get-only properties** are written and not read.
 - **Renaming and ignoring.** `[JsonPropertyName]`; `[JsonIgnore]` (always) and

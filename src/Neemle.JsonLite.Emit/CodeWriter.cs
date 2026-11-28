@@ -154,7 +154,12 @@ internal sealed class CodeWriter
         for (var i = 0; i < members.Count; i++)
         {
             var member = members[i];
-            if (member.Assign == Assign.None) continue;
+            if (member.Assign == Assign.None)
+            {
+                if (shape.DisallowUnmapped)
+                    sections.Add(Cs.Section(Cs.Body(Cs.Statement(Helper("Skip", Ref("r"))), Cs.Break()), Cs.Case(Cs.Literal(i))));
+                continue;
+            }
             var initial = defaults.TryGetValue(i, out var d) && d is not null
                 ? Cs.RawExpression(d)
                 : NullForgiving(new CsExpression(ExpressionKind.Default, "", Values<CsExpression>.Empty));
@@ -169,17 +174,20 @@ internal sealed class CodeWriter
             body.Add(Cs.Break());
             sections.Add(Cs.Section(Cs.Body(body.ToArray()), Cs.Case(Cs.Literal(i))));
         }
-        sections.Add(Cs.Section(Cs.Body(Cs.Statement(Helper("Skip", Ref("r"))), Cs.Break()), Cs.Default()));
+        sections.Add(shape.DisallowUnmapped
+            ? Cs.Section(Cs.Body(Cs.Throw(Helper("Unmapped", Ref("r"), Cs.Literal(shape.Display.Replace("global::", ""))))), Cs.Default())
+            : Cs.Section(Cs.Body(Cs.Statement(Helper("Skip", Ref("r"))), Cs.Break()), Cs.Default()));
         statements.Add(Cs.While(Helper("NextProperty", Ref("r")), Cs.Body(
             Cs.Switch(Helper("Match", Ref("r"), Cs.Id("o"), Cs.Id("N_" + shape.Id)), sections.ToArray()))));
         for (var i = 0; i < members.Count; i++)
             if (members[i].Required)
                 statements.Add(Cs.If(Cs.Unary(CsOperator.Not, Cs.Id("s" + i)), Cs.Body(Cs.Throw(
                     Helper("MissingRequired", Cs.Literal(shape.Display.Replace("global::", "")), Cs.Literal(members[i].JsonName))))));
-        var arguments = shape.Parameters.Select(p => (CsExpression)Cs.Id("m" + p.Member)).ToArray();
+        var arguments = shape.Parameters
+            .Select(p => p.Member < 0 ? Cs.RawExpression(p.DefaultValue!) : (CsExpression)Cs.Id("m" + p.Member)).ToArray();
         var initializer = new List<CsExpression>();
         for (var i = 0; i < members.Count; i++)
-            if (members[i].Assign == Assign.Init || members[i].Required && members[i].Assign != Assign.None)
+            if (members[i].Assign == Assign.Init || members[i].MustInitialize && members[i].Assign != Assign.None)
                 initializer.Add(Cs.Assign(Cs.Id(members[i].ClrName), Cs.Id("m" + i)));
         var creation = New(shape.Display, arguments);
         if (initializer.Count > 0)
@@ -189,7 +197,7 @@ internal sealed class CodeWriter
             };
         statements.Add(Cs.Var("result", creation));
         for (var i = 0; i < members.Count; i++)
-            if (members[i].Assign == Assign.Setter && !members[i].Required)
+            if (members[i].Assign == Assign.Setter && !members[i].MustInitialize)
                 statements.Add(Cs.If(Cs.Id("s" + i), Cs.Body(Cs.Statement(Cs.Assign(Cs.Id("result").Member(members[i].ClrName), Cs.Id("m" + i))))));
         statements.Add(Cs.Return(Cs.Id("result")));
         return ReadPrefix(shape, statements.ToArray());

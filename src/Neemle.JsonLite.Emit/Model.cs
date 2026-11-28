@@ -62,7 +62,8 @@ internal sealed record MemberShape(
     bool Readable,
     Assign Assign,
     bool Required,
-    bool WriteOnlyWhenNotNull);
+    bool WriteOnlyWhenNotNull,
+    bool MustInitialize);
 
 internal sealed record ParameterShape(int Member, string? DefaultValue);
 
@@ -82,4 +83,5 @@ internal sealed record TypeShape(
     string EnumUnderlying,
     string AdapterWrite,
     string AdapterRead,
-    bool Register);
+    bool Register,
+    bool DisallowUnmapped = false);
