@@ -8,12 +8,13 @@
     <RootNamespace>JsonLiteDemo</RootNamespace>
     <PublishAot>true</PublishAot>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <JsonLiteEnumStyle>String</JsonLiteEnumStyle>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Neemle.JsonLite" Version="0.1.0-pre.2" />
+    <PackageReference Include="Neemle.JsonLite" Version="0.1.0-pre.3" />
   </ItemGroup>
 
 </Project>

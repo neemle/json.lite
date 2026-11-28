@@ -231,6 +231,31 @@ public sealed class GetOnly
     public string Name { get; set; } = "";
 }
 
+[JsonLiteRoot]
+[JsonLiteRoot(typeof(List<DefaultSkips>))]
+public sealed class DefaultSkips
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Count { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int? MaybeCount { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string? Text { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Point At { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Color Color { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public List<string>? Tags { get; init; }
+
+    public string Always { get; set; } = "";
+}
+
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(Primitives))]
 [JsonSerializable(typeof(Person))]
@@ -251,6 +276,8 @@ public sealed class GetOnly
 [JsonSerializable(typeof(Holder))]
 [JsonSerializable(typeof(Tree))]
 [JsonSerializable(typeof(GetOnly))]
+[JsonSerializable(typeof(DefaultSkips))]
+[JsonSerializable(typeof(List<DefaultSkips>))]
 [JsonSerializable(typeof(List<Person>))]
 [JsonSerializable(typeof(Dictionary<string, Box<Person>>))]
 [JsonSerializable(typeof(int[]))]

@@ -138,6 +138,10 @@ internal sealed class CodeWriter
             };
             if (member.WriteOnlyWhenNotNull)
                 statements.Add(Cs.If(Cs.Binary(CsOperator.NotEqual, value, Cs.Literal(null)), Cs.Body(write)));
+            else if (member.WriteOnlyWhenNotDefault)
+                statements.Add(Cs.If(Cs.Unary(CsOperator.Not, Cs.RawExpression(
+                        "global::System.Collections.Generic.EqualityComparer<" + member.TypeDisplay + ">.Default")
+                    .Member("Equals").Call(value, Cs.RawExpression("default(" + member.TypeDisplay + ")"))), Cs.Body(write)));
             else statements.AddRange(write);
         }
         statements.Add(Cs.Statement(W("WriteEndObject")));

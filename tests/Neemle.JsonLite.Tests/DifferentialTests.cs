@@ -66,6 +66,9 @@ public sealed class DifferentialTests
         var optional = Samples.Renamed();
         optional.Optional = "present";
         Write(optional, failures);
+        Write(new DefaultSkips(), failures);
+        Write(Samples.DefaultSkipsSet(), failures);
+        Write(new List<DefaultSkips> { new(), Samples.DefaultSkipsSet() }, failures);
         Assert.True(failures.Count == 0, string.Join("\n", failures));
     }
 
@@ -97,6 +100,19 @@ public sealed class DifferentialTests
         Assert.Null(lite.Hidden);
     }
 
+    [Fact]
+    public void A_WhenWritingDefault_member_is_left_out_at_its_default_and_written_otherwise_like_System_Text_Json()
+    {
+        Assert.Equal("{\"always\":\"\"}", JsonCodec<DefaultSkips>.Serialize(new DefaultSkips()));
+        Assert.Equal(
+            "{\"count\":-3,\"maybeCount\":0,\"text\":\"\",\"at\":{\"x\":0,\"y\":1},\"color\":5,\"tags\":[],\"always\":\"a\"}",
+            JsonCodec<DefaultSkips>.Serialize(Samples.DefaultSkipsSet()));
+        Assert.Equal(JsonSerializer.Serialize(new DefaultSkips(), StjDefault), JsonCodec<DefaultSkips>.Serialize(new DefaultSkips()));
+        var read = JsonCodec<DefaultSkips>.Deserialize("{\"count\":0,\"text\":null}");
+        Assert.Equal(0, read.Count);
+        Assert.Null(read.Text);
+    }
+
     private static int compared;
 
     [Fact]
@@ -121,6 +137,7 @@ public sealed class DifferentialTests
         Corpus(Samples.Holder(), failures);
         Corpus(Samples.Tree(), failures);
         Corpus(Samples.GetOnly(), failures);
+        Corpus(Samples.DefaultSkipsSet(), failures);
         Corpus(new List<Person> { Samples.Person() }, failures);
         Corpus(new Dictionary<string, Box<Person>> { ["a"] = new() { Content = Samples.Person() } }, failures);
         Corpus(new[] { 1, 2, 3 }, failures);

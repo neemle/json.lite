@@ -30,7 +30,9 @@
 - **Settable properties.** Assigned only when present in the input, so initializer defaults survive.
 - **Get-only properties** are written and not read.
 - **Renaming and ignoring.** `[JsonPropertyName]`; `[JsonIgnore]` (always) and
-  `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]`. Other attribute names can be added by build property.
+  `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]` and
+  `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]` (left out when the value equals `default(T)`, compared
+  with `EqualityComparer<T>.Default`; still read). Other attribute names can be added by build property.
 - **Generic and nested generic types** such as `Outer<T>.Inner` and `Dictionary<string, Foo<Bar>>` are supported in
   their closed forms.
 

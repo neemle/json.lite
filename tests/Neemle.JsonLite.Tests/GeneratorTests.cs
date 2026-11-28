@@ -25,7 +25,7 @@ public sealed class GeneratorTests
     [InlineData("JSONLITE003", "public sealed class Root { public Root(int a) { } public Root(string b) { } public int A { get; set; } }")]
     [InlineData("JSONLITE003", "public sealed class Root { public Root(int missing) { } public int A { get; set; } }")]
     [InlineData("JSONLITE004", "public sealed class Root { [System.Text.Json.Serialization.JsonExtensionData] public System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement>? Extra { get; set; } }")]
-    [InlineData("JSONLITE004", "public sealed class Root { [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] public int A { get; set; } }")]
+    [InlineData("JSONLITE004", "public sealed class Root { [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWriting)] public int A { get; set; } }")]
     [InlineData("JSONLITE004", "public sealed class Conv : System.Text.Json.Serialization.JsonConverter<int> { public override int Read(ref System.Text.Json.Utf8JsonReader r, System.Type t, System.Text.Json.JsonSerializerOptions o) => 0; public override void Write(System.Text.Json.Utf8JsonWriter w, int v, System.Text.Json.JsonSerializerOptions o) { } } public sealed class Root { [System.Text.Json.Serialization.JsonConverter(typeof(Conv))] public int A { get; set; } }")]
     [InlineData("JSONLITE005", "[System.Flags] public enum F { A = 1, B = 2 } public sealed class Root { [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<F>))] public F Value { get; set; } }")]
     [InlineData("JSONLITE006", "public sealed class Root { public int A { get; set; } [System.Text.Json.Serialization.JsonPropertyName(\"a\")] public int B { get; set; } }")]
@@ -79,6 +79,34 @@ public sealed class GeneratorTests
         Assert.Contains("JsonCodec<global::App.Settings>.Register", on.Text);
         Assert.Contains("JsonCodec<global::App.Marked>.Register", on.Text);
         Assert.DoesNotContain("JsonCodec<global::App.Entity>", on.Text);
+    }
+
+    [Fact]
+    public void A_root_attribute_on_a_type_names_that_type_or_the_type_it_is_given()
+    {
+        const string source = """
+            namespace App;
+            [Neemle.JsonLite.JsonLiteRoot] public sealed record Receipt(string Id);
+            [Neemle.JsonLite.JsonLiteRoot(typeof(System.Collections.Generic.List<Line>))] public static class Boundary { }
+            public sealed record Line(int Qty);
+            public sealed record Unmarked(int A);
+            [Neemle.JsonLite.JsonLiteRoot] public enum State { On, Off }
+            """;
+        var run = Run(source);
+        Assert.Empty(run.Diagnostics);
+        Assert.Contains("JsonCodec<global::App.Receipt>.Register", run.Text);
+        Assert.Contains("JsonCodec<global::System.Collections.Generic.List<global::App.Line>>.Register", run.Text);
+        Assert.Contains("JsonCodec<global::App.State>.Register", run.Text);
+        Assert.DoesNotContain("JsonCodec<global::App.Boundary>", run.Text);
+        Assert.DoesNotContain("JsonCodec<global::App.Unmarked>", run.Text);
+        Assert.Empty(run.Output.GetDiagnostics().Where(d => d.Severity >= DiagnosticSeverity.Warning));
+    }
+
+    [Fact]
+    public void A_root_attribute_on_a_generic_type_definition_is_an_open_generic_root()
+    {
+        var run = Run("[Neemle.JsonLite.JsonLiteRoot] public sealed class Box<T> { public T? Value { get; set; } }");
+        Assert.Contains(run.Diagnostics, d => d.Id == "JSONLITE007");
     }
 
     [Fact]

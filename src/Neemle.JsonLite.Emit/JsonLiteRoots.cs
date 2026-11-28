@@ -29,8 +29,7 @@ public static class JsonLiteRoots
 
         var names = rootAttributeNames?.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim())
             .ToImmutableHashSet(StringComparer.Ordinal) ?? ImmutableHashSet<string>.Empty;
-        if (names.Count > 0)
-            Walk(compilation.Assembly.GlobalNamespace, names, Add, cancellationToken);
+        Walk(compilation.Assembly.GlobalNamespace, names, Add, cancellationToken);
 
         return found.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Value).ToImmutableArray();
     }
@@ -49,6 +48,11 @@ public static class JsonLiteRoots
                 case INamedTypeSymbol type:
                     if (!type.Locations.Any(l => l.IsInSource)) break;
                     if (Carries(type, names)) add(type);
+                    foreach (var attribute in type.GetAttributes())
+                        if (attribute.AttributeClass is { } marker && Planner.MetadataName(marker) == RootAttributeName)
+                            add(attribute.ConstructorArguments.Length == 1 && attribute.ConstructorArguments[0].Value is ITypeSymbol named
+                                ? named
+                                : type);
                     foreach (var inner in type.GetMembers())
                     {
                         switch (inner)
