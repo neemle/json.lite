@@ -100,6 +100,8 @@ internal static class Samples
 
     internal static WriteOnly WriteOnly() => new("w", new List<int> { 1, 2 });
 
+    internal static IgnoredSlot IgnoredSlot() => new("n", new List<int> { 1, 2, 3 }, "z");
+
     internal static Derived Derived() => new() { BaseValue = 1, Shared = "s", DerivedValue = 2 };
 
     internal static Outer<int>.Inner Inner() => new() { Item = 7, Items = new List<int> { 1, 2, 3 } };

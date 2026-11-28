@@ -20,6 +20,8 @@
   public constructor (a record's copy constructor does not count). Each parameter binds to the property of the same name,
   ignoring case; a parameter's default value is used when its member is absent.
   A parameter bound to a `[JsonIgnore]` member receives its default value on read, as System.Text.Json passes it.
+- **Order.** Members are written in declaration order. A member whose JSON name an earlier `[JsonIgnore]` member also
+  has is written in that member's place, as System.Text.Json writes it.
 - **`init` and `required`.** Set in the object initializer. A missing `required` member is refused.
 - **`[JsonRequired]`.** A missing member that carries it is refused, as for `required`; the member is assigned the way its
   accessor allows (constructor, `init` or setter).

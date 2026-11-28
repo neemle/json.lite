@@ -10,6 +10,7 @@ using Neemle.JsonLite.Tests.Fixtures;
 [assembly: JsonLiteRoot(typeof(StrictSettable))]
 [assembly: JsonLiteRoot(typeof(LooseSettable))]
 [assembly: JsonLiteRoot(typeof(WriteOnly))]
+[assembly: JsonLiteRoot(typeof(IgnoredSlot))]
 [assembly: JsonLiteRoot(typeof(Derived))]
 [assembly: JsonLiteRoot(typeof(Outer<int>.Inner))]
 [assembly: JsonLiteRoot(typeof(Outer<Box<string>>))]
@@ -117,6 +118,14 @@ public sealed class StrictSettable
 public sealed record WriteOnly(string Name, [property: JsonIgnore] List<int> Hidden)
 {
     public int Count => Hidden?.Count ?? -1;
+}
+
+public sealed record IgnoredSlot(string Name, [property: JsonIgnore] List<int> Items, string Last)
+{
+    public string Middle => "m";
+
+    [JsonPropertyName("items")]
+    public int ItemCount => Items?.Count ?? 0;
 }
 
 public sealed class LooseSettable
@@ -230,6 +239,7 @@ public sealed class GetOnly
 [JsonSerializable(typeof(StrictSettable))]
 [JsonSerializable(typeof(LooseSettable))]
 [JsonSerializable(typeof(WriteOnly))]
+[JsonSerializable(typeof(IgnoredSlot))]
 [JsonSerializable(typeof(Derived))]
 [JsonSerializable(typeof(Outer<int>.Inner))]
 [JsonSerializable(typeof(Outer<Box<string>>))]

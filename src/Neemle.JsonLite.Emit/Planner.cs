@@ -189,6 +189,7 @@ internal sealed class Planner
         var symbols = new List<IPropertySymbol>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var ignored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var entries = new List<(string JsonName, int Member)>();
         for (var current = type; current is not null && current.SpecialType != SpecialType.System_Object
              && current.SpecialType != SpecialType.System_ValueType; current = current.BaseType)
         {
@@ -201,6 +202,7 @@ internal sealed class Planner
                 if (ignore == IgnoreKind.Always)
                 {
                     ignored.Add(property.Name);
+                    entries.Add((JsonName(property, attributes), -1));
                     continue;
                 }
                 var getter = property.GetMethod is { DeclaredAccessibility: Accessibility.Public };
@@ -222,8 +224,10 @@ internal sealed class Planner
                     true, assign, property.IsRequired || attributes.Any(a => Is(a, JsonRequiredAttribute)), whenNotNull,
                     property.IsRequired));
                 symbols.Add(property);
+                entries.Add((members[members.Count - 1].JsonName, members.Count - 1));
             }
         }
+        TakeIgnoredSlots(entries, members, symbols);
         var duplicates = members.GroupBy(m => m.JsonName, StringComparer.Ordinal).Where(g => g.Count() > 1);
         foreach (var duplicate in duplicates)
             Report(JsonLiteDiagnostics.DuplicateName, type, display, duplicate.Key);
@@ -481,6 +485,36 @@ internal sealed class Planner
         }
         var ns = current is INamespaceSymbol { IsGlobalNamespace: false } namespaceSymbol ? namespaceSymbol.ToDisplayString() + "." : "";
         return ns + string.Concat(parts);
+    }
+
+    // A member whose JSON name an earlier [JsonIgnore] member already holds takes that member's place in the order, as
+    // System.Text.Json replaces an ignored property in its slot.
+    private static void TakeIgnoredSlots(List<(string JsonName, int Member)> entries, List<MemberShape> members,
+        List<IPropertySymbol> symbols)
+    {
+        var placed = new List<int>();
+        var slots = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (name, member) in entries)
+        {
+            if (member < 0)
+            {
+                if (!slots.ContainsKey(name))
+                {
+                    slots[name] = placed.Count;
+                    placed.Add(-1);
+                }
+            }
+            else if (slots.TryGetValue(name, out var slot) && placed[slot] == -1) placed[slot] = member;
+            else placed.Add(member);
+        }
+        var order = placed.Where(i => i >= 0).ToList();
+        if (order.SequenceEqual(Enumerable.Range(0, members.Count))) return;
+        var reorderedMembers = order.Select(i => members[i]).ToList();
+        var reorderedSymbols = order.Select(i => symbols[i]).ToList();
+        members.Clear();
+        members.AddRange(reorderedMembers);
+        symbols.Clear();
+        symbols.AddRange(reorderedSymbols);
     }
 
     // [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] on the type itself, as System.Text.Json reads it.
