@@ -19,6 +19,9 @@ public static class JsonLiteRead
     public static JsonLiteException MissingRequired(string type, string members) =>
         new($"JSON for {type} is missing required members: {members}.");
 
+    public static JsonLiteException Unmapped(ref Utf8JsonReader reader, string type) =>
+        Fail(ref reader, $"JSON for {type} has a member it does not map: '{reader.GetString()}'.");
+
     public static void StartObject(ref Utf8JsonReader reader)
     {
         if (reader.TokenType != JsonTokenType.StartObject) throw Unexpected(ref reader, "an object");

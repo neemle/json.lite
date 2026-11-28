@@ -34,6 +34,11 @@ public sealed class DifferentialTests
         Write(Samples.Primitives(), failures);
         Write(Samples.Person(), failures);
         Write(Samples.WithRequired(), failures);
+        Write(Samples.StrictPosition(), failures);
+        Write(Samples.StrictSettable(), failures);
+        Write(Samples.LooseSettable(), failures);
+        Write(Samples.WriteOnly(), failures);
+        Write(Samples.IgnoredSlot(), failures);
         Write(Samples.Derived(), failures);
         Write(Samples.Inner(), failures);
         Write(Samples.OuterBox(), failures);
@@ -80,6 +85,18 @@ public sealed class DifferentialTests
         Assert.True(failures.Count == 0, string.Join("\n", failures.Take(20)));
     }
 
+    [Fact]
+    public void A_constructor_parameter_bound_to_an_ignored_member_receives_its_default_like_System_Text_Json()
+    {
+        const string input = "{\"name\":\"w\",\"hidden\":[1,2],\"count\":5}";
+        var stj = JsonSerializer.Deserialize<WriteOnly>(input, StjDefault)!;
+        var lite = JsonCodec<WriteOnly>.Deserialize(input);
+        Assert.Equal("w", stj.Name);
+        Assert.Equal("w", lite.Name);
+        Assert.Null(stj.Hidden);
+        Assert.Null(lite.Hidden);
+    }
+
     private static int compared;
 
     [Fact]
@@ -89,6 +106,10 @@ public sealed class DifferentialTests
         Corpus(Samples.Primitives(), failures);
         Corpus(Samples.Person(), failures);
         Corpus(Samples.WithRequired(), failures);
+        Corpus(Samples.StrictPosition(), failures);
+        Corpus(Samples.StrictSettable(), failures);
+        Corpus(Samples.LooseSettable(), failures);
+        Corpus(Samples.WriteOnly(), failures);
         Corpus(Samples.Derived(), failures);
         Corpus(Samples.Inner(), failures);
         Corpus(Samples.OuterBox(), failures);

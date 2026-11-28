@@ -6,6 +6,11 @@ using Neemle.JsonLite.Tests.Fixtures;
 [assembly: JsonLiteRoot(typeof(Primitives))]
 [assembly: JsonLiteRoot(typeof(Person))]
 [assembly: JsonLiteRoot(typeof(WithRequired))]
+[assembly: JsonLiteRoot(typeof(StrictPosition))]
+[assembly: JsonLiteRoot(typeof(StrictSettable))]
+[assembly: JsonLiteRoot(typeof(LooseSettable))]
+[assembly: JsonLiteRoot(typeof(WriteOnly))]
+[assembly: JsonLiteRoot(typeof(IgnoredSlot))]
 [assembly: JsonLiteRoot(typeof(Derived))]
 [assembly: JsonLiteRoot(typeof(Outer<int>.Inner))]
 [assembly: JsonLiteRoot(typeof(Outer<Box<string>>))]
@@ -90,6 +95,45 @@ public sealed class WithRequired
     public required string Id { get; init; }
     public required int Count { get; set; }
     public string? Note { get; set; }
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record StrictPosition([property: JsonRequired] Guid Id, [property: JsonRequired] double X, string? Note)
+{
+    public string Kind => "position";
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class StrictSettable
+{
+    [JsonRequired]
+    public int Count { get; set; }
+
+    [JsonRequired]
+    public string Code { get; init; } = "";
+
+    public string? Name { get; set; }
+}
+
+public sealed record WriteOnly(string Name, [property: JsonIgnore] List<int> Hidden)
+{
+    public int Count => Hidden?.Count ?? -1;
+}
+
+public sealed record IgnoredSlot(string Name, [property: JsonIgnore] List<int> Items, string Last)
+{
+    public string Middle => "m";
+
+    [JsonPropertyName("items")]
+    public int ItemCount => Items?.Count ?? 0;
+}
+
+public sealed class LooseSettable
+{
+    [JsonRequired]
+    public bool Flag { get; set; }
+
+    public int Other { get; set; }
 }
 
 public class Base
@@ -191,6 +235,11 @@ public sealed class GetOnly
 [JsonSerializable(typeof(Primitives))]
 [JsonSerializable(typeof(Person))]
 [JsonSerializable(typeof(WithRequired))]
+[JsonSerializable(typeof(StrictPosition))]
+[JsonSerializable(typeof(StrictSettable))]
+[JsonSerializable(typeof(LooseSettable))]
+[JsonSerializable(typeof(WriteOnly))]
+[JsonSerializable(typeof(IgnoredSlot))]
 [JsonSerializable(typeof(Derived))]
 [JsonSerializable(typeof(Outer<int>.Inner))]
 [JsonSerializable(typeof(Outer<Box<string>>))]

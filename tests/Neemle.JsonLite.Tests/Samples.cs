@@ -92,6 +92,16 @@ internal static class Samples
 
     internal static WithRequired WithRequired() => new() { Id = "r-1", Count = 3, Note = null };
 
+    internal static StrictPosition StrictPosition() => new(new Guid("00000000-0000-0000-0000-000000000007"), 2.5, "n");
+
+    internal static StrictSettable StrictSettable() => new() { Count = 4, Code = "c", Name = null };
+
+    internal static LooseSettable LooseSettable() => new() { Flag = true, Other = 9 };
+
+    internal static WriteOnly WriteOnly() => new("w", new List<int> { 1, 2 });
+
+    internal static IgnoredSlot IgnoredSlot() => new("n", new List<int> { 1, 2, 3 }, "z");
+
     internal static Derived Derived() => new() { BaseValue = 1, Shared = "s", DerivedValue = 2 };
 
     internal static Outer<int>.Inner Inner() => new() { Item = 7, Items = new List<int> { 1, 2, 3 } };
