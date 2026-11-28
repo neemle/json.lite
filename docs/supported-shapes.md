@@ -1,0 +1,34 @@
+# Supported shapes
+
+| Shape | Written as | Notes |
+|-------|-----------|-------|
+| `string`, `char` | string | `char` reads a string of exactly one character. |
+| `bool` | `true` / `false` | |
+| `byte` .. `ulong`, `float`, `double`, `decimal` | number | Read from a string only with `NumbersFromStrings`. |
+| `Guid`, `DateTime`, `DateTimeOffset` | string | The formats `Utf8JsonWriter` writes and `Utf8JsonReader` accepts. |
+| `Nullable<T>` | `T` or `null` | |
+| enums | number, or name | Names with `JsonLiteEnumStyle=String`, a marker attribute, or `[JsonConverter(typeof(JsonStringEnumConverter<T>))]` on the enum or the member. Reading a name ignores case; a number is accepted in both styles. An undefined value is written as a number. `[Flags]` enums only as numbers. |
+| `JsonElement` | the element | Passed through as it is. |
+| `T[]`, `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>`, `IReadOnlyCollection<T>` | array | Interfaces are read as `List<T>`. |
+| `Dictionary<string,T>`, `IDictionary<string,T>`, `IReadOnlyDictionary<string,T>` | object | Keys are not renamed. |
+| classes, structs, records | object | Public instance properties with a public getter. |
+| a type with an adapter | whatever the adapter writes | See [emitter API](emitter-api.md). |
+
+## Objects
+
+- **Constructor.** `[JsonConstructor]` if present; otherwise a public parameterless constructor; otherwise the only
+  public constructor (a record's copy constructor does not count). Each parameter binds to the property of the same name,
+  ignoring case; a parameter's default value is used when its member is absent.
+- **`init` and `required`.** Set in the object initializer. A missing `required` member is refused.
+- **Settable properties.** Assigned only when present in the input, so initializer defaults survive.
+- **Get-only properties** are written and not read.
+- **Renaming and ignoring.** `[JsonPropertyName]`; `[JsonIgnore]` (always) and
+  `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]`. Other attribute names can be added by build property.
+- **Generic and nested generic types** such as `Outer<T>.Inner` and `Dictionary<string, Foo<Bar>>` are supported in
+  their closed forms.
+
+## Not supported (reported, never guessed)
+
+Interfaces, abstract types, `object`, delegates, tuples, multi-dimensional arrays, sets, dictionaries with non-string
+keys, polymorphism, extension data, number-handling and property-order attributes, custom converters. Each is a
+JSONLITE diagnostic at build time; see [diagnostics](diagnostics.md).
