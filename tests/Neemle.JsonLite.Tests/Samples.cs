@@ -147,4 +147,9 @@ internal static class Samples
     };
 
     internal static GetOnly GetOnly() => new() { Name = "g" };
+
+    internal static DefaultSkips DefaultSkipsSet() => new()
+    {
+        Count = -3, MaybeCount = 0, Text = "", At = new Point(0, 1), Color = Color.Blue, Tags = new List<string>(), Always = "a",
+    };
 }

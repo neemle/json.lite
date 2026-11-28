@@ -1,4 +1,4 @@
-# Emitter API (contract version 1, frozen)
+# Emitter API (contract version 2, frozen)
 
 `Neemle.JsonLite.Emit` is the part of json.lite that turns Roslyn type symbols into a reader and a writer per type. The
 standalone generator (`Neemle.JsonLite.Generator`) is one caller of it; another source generator can be a second caller
@@ -21,7 +21,7 @@ The `Neemle.JsonLite` package carries `analyzers/dotnet/cs/Neemle.JsonLite.Emit.
 - **Stand the standalone generator down.** The embedding package's `.props` sets `JsonLiteEmbedded=true`. With it, the
   standalone generator emits nothing, so the codecs of an assembly are registered once.
 - **Pin the same Composer.** The emitter returns `Neemle.CSharpComposer` nodes. The embedding generator must be built
-  against the same Composer version as the emitter (0.6.0 for contract version 1). Both packages declare it as a
+  against the same Composer version as the emitter (0.6.0 for contract versions 1 and 2). Both packages declare it as a
   dependency, so a consumer restores one copy.
 
 ## Entry points (`namespace Neemle.JsonLite.Emit`)
@@ -56,7 +56,8 @@ public static class JsonLiteRoots
 {
     public const string RootAttributeName = "Neemle.JsonLite.JsonLiteRootAttribute";
 
-    // The types named by [assembly: JsonLiteRoot(typeof(T))], plus, for each attribute metadata name given:
+    // The types named by [assembly: JsonLiteRoot(typeof(T))], each type declared in this compilation carrying
+    // [JsonLiteRoot] (or the type its argument names), plus, for each attribute metadata name given:
     // a type declared in this compilation carrying it, and the declared type of a property, field or parameter carrying
     // it. Sorted and distinct.
     public static ImmutableArray<ITypeSymbol> Collect(Compilation compilation, IEnumerable<string> rootAttributeNames,
@@ -104,7 +105,8 @@ public static class JsonLiteDiagnostics
 - **NameAttributes.** The first constructor argument, a string, is the JSON name of the member. It is used as written;
   `Naming` does not apply to it.
 - **IgnoreAttributes.** No argument, or a named `Condition` of `Always`, removes the member. `WhenWritingNull` writes the
-  member only when its value is not null; it is still read. `Never` keeps it. Any other condition is JSONLITE004.
+  member only when its value is not null; `WhenWritingDefault` writes it only when
+  `EqualityComparer<T>.Default.Equals(value, default(T))` is false; both are still read. `Never` keeps it. Any other condition is JSONLITE004.
 - **StringEnumAttributes.** Marker attributes on an enum type, or on a member of an enum type, that make that enum use the
   string style whatever `EnumStyle` says.
 - **HonorJsonConverterAttribute.** `[JsonConverter(typeof(JsonStringEnumConverter))]` or
@@ -154,8 +156,8 @@ public sealed class JsonLiteReadOptions
 
 public class JsonLiteException : JsonException { }    // every refusal; malformed input surfaces as JsonException
 
-[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
-public sealed class JsonLiteRootAttribute : Attribute { public JsonLiteRootAttribute(Type type); }
+[AttributeUsage(AttributeTargets.Assembly | AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Enum, AllowMultiple = true)]
+public sealed class JsonLiteRootAttribute : Attribute { public JsonLiteRootAttribute(); public JsonLiteRootAttribute(Type type); public Type? Type { get; } }
 ```
 
 ### Reader and writer conventions

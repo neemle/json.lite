@@ -14,6 +14,16 @@
    [assembly: Neemle.JsonLite.JsonLiteRoot(typeof(List<Order>))]
    ```
 
+   Or put the attribute on the type itself; with an argument it names that type instead:
+
+   ```csharp
+   [Neemle.JsonLite.JsonLiteRoot]
+   public sealed record Order(Guid Id, IReadOnlyList<Line> Lines);
+
+   [Neemle.JsonLite.JsonLiteRoot(typeof(List<Order>))]
+   internal static class OrderFeed { }
+   ```
+
    Or name an attribute you already put on types or members, and every type carrying it (or the type of every member
    carrying it) becomes a root:
 

@@ -4,7 +4,6 @@ using Neemle.JsonLite;
 [assembly: JsonLiteRoot(typeof(JsonLiteDemo.Note))]
 [assembly: JsonLiteRoot(typeof(JsonLiteDemo.NewNote))]
 [assembly: JsonLiteRoot(typeof(List<JsonLiteDemo.Note>))]
-[assembly: JsonLiteRoot(typeof(JsonLiteDemo.Problem))]
 
 namespace JsonLiteDemo;
 
@@ -25,4 +24,5 @@ public sealed record Note(Guid Id, string Title, Priority Priority, IReadOnlyLis
     public JsonElement? Extra { get; init; }
 }
 
+[JsonLiteRoot]
 public sealed record Problem(string Error);

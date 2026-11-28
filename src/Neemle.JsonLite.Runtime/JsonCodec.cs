@@ -69,8 +69,8 @@ public static class JsonCodec<T>
     private sealed record Slot(JsonWriteHandler<T> Write, JsonReadHandler<T> Read);
 
     private static InvalidOperationException Missing() => new(
-        $"No json.lite codec is registered for {typeof(T)}. Name it as a root with [assembly: Neemle.JsonLite.JsonLiteRoot(typeof(...))] "
-        + "or reach it from a root, in the assembly that declares or uses it.");
+        $"No json.lite codec is registered for {typeof(T)}. Name it as a root with [Neemle.JsonLite.JsonLiteRoot] on the type "
+        + "or [assembly: Neemle.JsonLite.JsonLiteRoot(typeof(...))], or reach it from a root, in the assembly that declares or uses it.");
 }
 
 public static class JsonCodec

@@ -222,7 +222,7 @@ internal sealed class Planner
                 var whenNotNull = ignore == IgnoreKind.WhenWritingNull && CanBeNull(property.Type);
                 members.Add(new MemberShape(property.Name, JsonName(property, attributes), typeId, Display(Strip(property.Type)),
                     true, assign, property.IsRequired || attributes.Any(a => Is(a, JsonRequiredAttribute)), whenNotNull,
-                    property.IsRequired));
+                    property.IsRequired, ignore == IgnoreKind.WhenWritingDefault));
                 symbols.Add(property);
                 entries.Add((members[members.Count - 1].JsonName, members.Count - 1));
             }
@@ -356,6 +356,7 @@ internal sealed class Planner
         None,
         Always,
         WhenWritingNull,
+        WhenWritingDefault,
     }
 
     private IgnoreKind Ignore(ImmutableArray<AttributeData> attributes, IPropertySymbol property, string owner)
@@ -373,6 +374,7 @@ internal sealed class Planner
                 case "Always": return IgnoreKind.Always;
                 case "Never": return IgnoreKind.None;
                 case "WhenWritingNull": return IgnoreKind.WhenWritingNull;
+                case "WhenWritingDefault": return IgnoreKind.WhenWritingDefault;
                 default:
                     Report(JsonLiteDiagnostics.UnsupportedAttribute, property, "Condition = " + text, owner + "." + property.Name);
                     return IgnoreKind.None;

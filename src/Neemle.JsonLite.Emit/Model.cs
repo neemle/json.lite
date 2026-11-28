@@ -63,7 +63,8 @@ internal sealed record MemberShape(
     Assign Assign,
     bool Required,
     bool WriteOnlyWhenNotNull,
-    bool MustInitialize);
+    bool MustInitialize,
+    bool WriteOnlyWhenNotDefault = false);
 
 internal sealed record ParameterShape(int Member, string? DefaultValue);
 
