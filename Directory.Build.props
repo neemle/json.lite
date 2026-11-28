@@ -1,0 +1,23 @@
+<Project>
+
+  <PropertyGroup>
+    <JsonLiteRoot>$(MSBuildThisFileDirectory)</JsonLiteRoot>
+    <JsonLiteVersion>0.1.0-pre.1</JsonLiteVersion>
+    <Version>$(JsonLiteVersion)</Version>
+    <JsonLiteComposerVersion>0.6.0</JsonLiteComposerVersion>
+    <JsonLiteRoslynVersion>4.8.0</JsonLiteRoslynVersion>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IsAotCompatible>true</IsAotCompatible>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+    <WarningsAsErrors>$(WarningsAsErrors);CS8785;IL2026;IL3050</WarningsAsErrors>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Deterministic>true</Deterministic>
+    <PathMap Condition="'$(Configuration)' == 'Release'">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)'))=/_/</PathMap>
+    <JsonLiteOnCi Condition="'$(GITHUB_ACTIONS)' == 'true' Or '$(CI)' == 'true'">true</JsonLiteOnCi>
+    <ContinuousIntegrationBuild Condition="'$(JsonLiteOnCi)' == 'true'">true</ContinuousIntegrationBuild>
+    <RepositoryUrl>https://github.com/neemle/json.lite</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+
+</Project>
