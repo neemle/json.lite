@@ -80,6 +80,8 @@ public sealed class DifferentialTests
         Assert.True(failures.Count == 0, string.Join("\n", failures.Take(20)));
     }
 
+    private static int compared;
+
     [Fact]
     public void Accepts_and_refuses_the_same_inputs_as_the_System_Text_Json_source_generator()
     {
@@ -106,6 +108,7 @@ public sealed class DifferentialTests
         Corpus(Mood.Sad, failures);
         Corpus(new Point(1, 2), failures);
         Corpus("text", failures);
+        Assert.True(compared > 10000, $"only {compared} comparisons ran; the corpus generator lost its mutations");
         Assert.True(failures.Count == 0, failures.Count + " differences:\n" + string.Join("\n", failures.Take(150)));
     }
 
@@ -130,6 +133,7 @@ public sealed class DifferentialTests
 
     private static void Compare<T>(string input, string sample, JsonSerializerOptions stj, JsonLiteReadOptions lite, string mode, List<string> failures)
     {
+        Interlocked.Increment(ref compared);
         var expected = Outcome(() => JsonSerializer.Deserialize<T>(input, stj), stj, out _);
         var actual = Outcome(() => JsonCodec<T>.Deserialize(input, lite), stj, out var unexpected);
         if (unexpected is not null)

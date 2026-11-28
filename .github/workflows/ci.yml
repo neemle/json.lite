@@ -1,0 +1,65 @@
+name: ci
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  test:
+    name: 1 build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build the solution in Release with every warning an error
+        run: dotnet build Neemle.JsonLite.slnx -c Release -warnaserror
+      - name: Run every test of the library
+        run: dotnet test tests/Neemle.JsonLite.Tests/Neemle.JsonLite.Tests.csproj -c Release --no-build --logger "console;verbosity=normal"
+
+  aot:
+    name: 2 NativeAOT smoke
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish the smoke console with NativeAOT, every warning an error
+        run: dotnet publish tests/AotSmoke/AotSmoke.csproj -c Release -r linux-x64 -warnaserror -o aot-out
+      - name: Run the native binary
+        shell: bash
+        run: ./aot-out/AotSmoke | tee aot.log && grep -qx 'aot smoke ok' aot.log
+
+  package:
+    name: 3 package and demo
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Pack the package into the local feed (nothing is published)
+        run: dotnet pack src/Neemle.JsonLite/Neemle.JsonLite.csproj -c Release -o artifacts -m:1
+      - name: Check the package and build a throwaway consumer against it
+        run: dotnet run scripts/PackCheck.cs -- package artifacts
+      - name: Run the demo against itself on loopback and require its last line to be "demo ok"
+        shell: bash
+        run: |
+          dotnet run --project demo -c Release -- --check | tee demo.log
+          test "$(tail -n 1 demo.log)" = "demo ok"
