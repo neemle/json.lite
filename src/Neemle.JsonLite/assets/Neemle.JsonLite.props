@@ -1,0 +1,13 @@
+<Project>
+
+  <ItemGroup>
+    <CompilerVisibleProperty Include="JsonLiteEmbedded" />
+    <CompilerVisibleProperty Include="JsonLiteRootAttributes" />
+    <CompilerVisibleProperty Include="JsonLiteNaming" />
+    <CompilerVisibleProperty Include="JsonLiteEnumStyle" />
+    <CompilerVisibleProperty Include="JsonLiteNameAttributes" />
+    <CompilerVisibleProperty Include="JsonLiteIgnoreAttributes" />
+    <CompilerVisibleProperty Include="JsonLiteStringEnumAttributes" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,14 @@
+<Project>
+
+  <!-- The generator emits code through Neemle.CSharpComposer, a declared dependency of this package. A generator finds
+       its own dependencies only among the analyzer paths the compiler is given, so the restored Composer assembly is
+       added to @(Analyzer) next to the generator, once, and only where the generator runs. -->
+  <Target Name="JsonLiteComposerAnalyzer" BeforeTargets="CoreCompile" DependsOnTargets="ResolveReferences">
+    <ItemGroup>
+      <_JsonLiteRunsGenerator Include="@(Analyzer)" Condition="'%(Analyzer.NuGetPackageId)' == 'Neemle.JsonLite'" />
+      <_JsonLiteComposerPresent Include="@(Analyzer)" Condition="'%(Filename)' == 'Neemle.CSharpComposer'" />
+      <Analyzer Include="@(ReferencePath)" Condition="'@(_JsonLiteRunsGenerator)' != '' And '@(_JsonLiteComposerPresent)' == '' And '%(ReferencePath.NuGetPackageId)' == 'Neemle.CSharpComposer' And '%(ReferencePath.Filename)' == 'Neemle.CSharpComposer'" />
+    </ItemGroup>
+  </Target>
+
+</Project>

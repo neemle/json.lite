@@ -38,10 +38,10 @@ public static class JsonLiteEmitter
         JsonLiteEmitOptions options, CancellationToken cancellationToken = default);
 
     // One static class holding a [ModuleInitializer] that registers every codec of the plan, plus the private reader
-    // and writer methods. Place it in a file or a namespace of your own.
+    // and writer methods. Place it in a file or a namespace of your own, in a nullable-disabled context.
     public static CsTypeDeclaration BuildCodecClass(JsonLitePlan plan, string className = DefaultClassName);
 
-    // A whole file: header, #nullable enable, the namespace and the codec class.
+    // A whole file: header, #nullable disable (the emitted code is nullable-oblivious), the namespace and the codec class.
     public static CsDocument BuildDocument(JsonLitePlan plan, string @namespace, string className = DefaultClassName);
 
     // BuildDocument(...).Render().

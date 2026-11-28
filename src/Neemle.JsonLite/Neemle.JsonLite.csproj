@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="../Packaging.props" />
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>Neemle.JsonLite</PackageId>
+    <Description>A source generator that writes a System.Text.Json reader and writer for each of your types at build time, with the small runtime the generated code calls. NativeAOT-friendly: no reflection and no serializer context at run time.</Description>
+    <PackageTags>json;source-generator;aot;serialization</PackageTags>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IsAotCompatible>false</IsAotCompatible>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Neemle.CSharpComposer" Version="$(JsonLiteComposerVersion)" IncludeAssets="compile" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Neemle.JsonLite.Generator/Neemle.JsonLite.Generator.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" OutputItemType="JsonLiteAnalyzerAssembly" />
+    <ProjectReference Include="../Neemle.JsonLite.Emit/Neemle.JsonLite.Emit.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" OutputItemType="JsonLiteAnalyzerAssembly" />
+    <ProjectReference Include="../Neemle.JsonLite.Runtime/Neemle.JsonLite.Runtime.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" OutputItemType="JsonLiteRuntimeAssembly" />
+  </ItemGroup>
+
+  <Target Name="JsonLitePackContent" BeforeTargets="_GetPackageFiles" DependsOnTargets="ResolveProjectReferences">
+    <ItemGroup>
+      <None Include="@(JsonLiteAnalyzerAssembly)" Pack="true" PackagePath="analyzers/dotnet/cs/" />
+      <None Include="@(JsonLiteRuntimeAssembly)" Pack="true" PackagePath="lib/net10.0/" />
+      <None Include="assets/Neemle.JsonLite.props" Pack="true" PackagePath="buildTransitive/" />
+      <None Include="assets/Neemle.JsonLite.targets" Pack="true" PackagePath="buildTransitive/" />
+    </ItemGroup>
+  </Target>
+
+</Project>
