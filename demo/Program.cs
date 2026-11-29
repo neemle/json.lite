@@ -24,7 +24,7 @@ app.MapPost("/notes", async (HttpRequest request) =>
     {
         return Json.Result(new Problem("invalid JSON body: " + e.Message), StatusCodes.Status400BadRequest);
     }
-    var note = new Note(Guid.NewGuid(), input.Title, input.Priority, input.Tags, DateTimeOffset.UtcNow) { Extra = input.Extra };
+    var note = new Note(Guid.NewGuid(), input.Title, input.Priority, input.Tags, DateTimeOffset.UtcNow) { Extra = input.Extra, Due = input.Due };
     notes[note.Id] = note;
     return Json.Result(note, StatusCodes.Status201Created);
 });

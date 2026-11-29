@@ -99,6 +99,33 @@ public static class JsonLiteRead
         return reader.TryGetDateTimeOffset(out var value) ? value : throw Fail(ref reader, "The string is not an ISO 8601 date and time with an offset.");
     }
 
+    public static DateOnly DateOnly(ref Utf8JsonReader reader, JsonLiteReadOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.String) throw Unexpected(ref reader, "an ISO 8601 date string");
+        if (!InLength(ref reader, DateLength, DateLength * MaxEscapeExpansion)) throw Fail(ref reader, NotADate);
+        Span<byte> buffer = stackalloc byte[DateLength * MaxEscapeExpansion];
+        ReadOnlySpan<byte> text = reader.HasValueSequence || reader.ValueIsEscaped ? buffer.Slice(0, reader.CopyString(buffer)) : reader.ValueSpan;
+        return TryDate(text, out var value) ? value : throw Fail(ref reader, NotADate);
+    }
+
+    public static TimeOnly TimeOnly(ref Utf8JsonReader reader, JsonLiteReadOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.String) throw Unexpected(ref reader, "an ISO 8601 time string");
+        if (!InLength(ref reader, MinTimeLength, MaxTimeLength * MaxEscapeExpansion)) throw Fail(ref reader, NotATime);
+        Span<byte> buffer = stackalloc byte[MaxTimeLength * MaxEscapeExpansion];
+        ReadOnlySpan<byte> text = reader.HasValueSequence || reader.ValueIsEscaped ? buffer.Slice(0, reader.CopyString(buffer)) : reader.ValueSpan;
+        return TryTime(text, out var value) ? value : throw Fail(ref reader, NotATime);
+    }
+
+    public static TimeSpan TimeSpan(ref Utf8JsonReader reader, JsonLiteReadOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.String) throw Unexpected(ref reader, "a duration string");
+        if (!InLength(ref reader, MinSpanLength, MaxSpanLength * MaxEscapeExpansion)) throw Fail(ref reader, NotADuration);
+        Span<byte> buffer = stackalloc byte[MaxSpanLength * MaxEscapeExpansion];
+        ReadOnlySpan<byte> text = reader.HasValueSequence || reader.ValueIsEscaped ? buffer.Slice(0, reader.CopyString(buffer)) : reader.ValueSpan;
+        return TrySpan(text, out var value) ? value : throw Fail(ref reader, NotADuration);
+    }
+
     public static JsonElement Element(ref Utf8JsonReader reader, JsonLiteReadOptions options) => JsonElement.ParseValue(ref reader);
 
     public static byte Byte(ref Utf8JsonReader reader, JsonLiteReadOptions options) =>
@@ -176,6 +203,62 @@ public static class JsonLiteRead
         return parse(span, out var value, out var consumed) && consumed == span.Length
             ? value
             : throw Fail(ref reader, $"The string is not a {type} number.");
+    }
+
+    private const string NotADate = "The string is not an ISO 8601 date (yyyy-MM-dd).";
+    private const string NotATime = "The string is not a time of day (HH:mm[:ss[.fffffff]]).";
+    private const string NotADuration = "The string is not a duration ([-][d.]hh:mm:ss[.fffffff]).";
+    private const int MaxEscapeExpansion = 6;
+    private const int DateLength = 10;
+    private const int MinTimeLength = 3;
+    private const int MaxTimeLength = 16;
+    private const int MinSpanLength = 1;
+    private const int MaxSpanLength = 26;
+
+    private static bool InLength(ref Utf8JsonReader reader, int min, int max)
+    {
+        var length = reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length;
+        return length >= min && length <= max;
+    }
+
+    private static bool TryDate(ReadOnlySpan<byte> text, out DateOnly value)
+    {
+        value = default;
+        if (text.Length != DateLength || text[4] != (byte)'-' || text[7] != (byte)'-') return false;
+        if (!TryDigits(text.Slice(0, 4), out var year) || !TryDigits(text.Slice(5, 2), out var month)
+            || !TryDigits(text.Slice(8, 2), out var day)) return false;
+        if (year < 1 || month < 1 || month > 12 || day < 1 || day > System.DateTime.DaysInMonth(year, month)) return false;
+        value = new DateOnly(year, month, day);
+        return true;
+    }
+
+    private static bool TryDigits(ReadOnlySpan<byte> text, out int value)
+    {
+        value = 0;
+        foreach (var b in text)
+        {
+            if (b < (byte)'0' || b > (byte)'9') return false;
+            value = value * 10 + (b - '0');
+        }
+        return true;
+    }
+
+    private static bool TryTime(ReadOnlySpan<byte> text, out TimeOnly value)
+    {
+        value = default;
+        var separator = text.IndexOfAny((byte)'.', (byte)':');
+        if (text.Length == 0 || text[0] < (byte)'0' || text[0] > (byte)'9' || separator < 0 || text[separator] == (byte)'.') return false;
+        if (!Utf8Parser.TryParse(text, out TimeSpan span, out var consumed, 'c') || consumed != text.Length) return false;
+        if (span < System.TimeSpan.Zero || span.Ticks >= System.TimeSpan.TicksPerDay) return false;
+        value = System.TimeOnly.FromTimeSpan(span);
+        return true;
+    }
+
+    private static bool TrySpan(ReadOnlySpan<byte> text, out TimeSpan value)
+    {
+        value = default;
+        if (text.Length == 0 || (text[0] != (byte)'-' && (text[0] < (byte)'0' || text[0] > (byte)'9'))) return false;
+        return Utf8Parser.TryParse(text, out value, out var consumed, 'c') && consumed == text.Length;
     }
 
     private static JsonLiteException Range(ref Utf8JsonReader reader, string type) =>

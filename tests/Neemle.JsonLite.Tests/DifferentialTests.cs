@@ -25,6 +25,8 @@ public sealed class DifferentialTests
         "{}", "[]", "[1]", "{\"a\":1}", "\"00000000-0000-0000-0000-000000000001\"", "\"2026-01-02T03:04:05Z\"",
         "\"2026-01-02T03:04:05+02:00\"", "\"2026-13-45\"", "\"Sad\"", "\"sad\"", "\"VERYHAPPY\"", "\"Nope\"", "\"Green\"",
         "\"5\"", "\"0x10\"", "\" 1\"", "\"ab\"", "\"\\u0041\"", "\"NaN\"",
+        "\"2026-12-01\"", "\"2024-02-29\"", "\"2026-02-29\"", "\"0000-01-01\"", "\"10:20:30\"", "\"9:5\"", "\"23:59:59.9999999\"",
+        "\"24:00:00\"", "\"1.02:03:04.5\"", "\"-00:00:01\"", "\"2026\\u002D12-01\"",
     };
 
     [Fact]
@@ -69,6 +71,15 @@ public sealed class DifferentialTests
         Write(new DefaultSkips(), failures);
         Write(Samples.DefaultSkipsSet(), failures);
         Write(new List<DefaultSkips> { new(), Samples.DefaultSkipsSet() }, failures);
+        Write(Samples.Temporal(), failures);
+        Write(new Temporal(), failures);
+        Write(Samples.DatedTerm(), failures);
+        Write(new List<Temporal> { Samples.Temporal(), new() }, failures);
+        Write(new DateOnly(2026, 12, 1), failures);
+        Write<TimeOnly?>(new TimeOnly(23, 59, 59, 999, 999), failures);
+        Write<TimeOnly?>(null, failures);
+        Write(TimeSpan.MinValue, failures);
+        Write(TimeSpan.MaxValue, failures);
         Assert.True(failures.Count == 0, string.Join("\n", failures));
     }
 
@@ -138,6 +149,11 @@ public sealed class DifferentialTests
         Corpus(Samples.Tree(), failures);
         Corpus(Samples.GetOnly(), failures);
         Corpus(Samples.DefaultSkipsSet(), failures);
+        Corpus(Samples.Temporal(), failures);
+        Corpus(Samples.DatedTerm(), failures);
+        Corpus(new DateOnly(2026, 12, 1), failures);
+        Corpus<TimeOnly?>(new TimeOnly(10, 20, 30), failures);
+        Corpus(TimeSpan.FromHours(-26.5), failures);
         Corpus(new List<Person> { Samples.Person() }, failures);
         Corpus(new Dictionary<string, Box<Person>> { ["a"] = new() { Content = Samples.Person() } }, failures);
         Corpus(new[] { 1, 2, 3 }, failures);
@@ -148,6 +164,76 @@ public sealed class DifferentialTests
         Corpus("text", failures);
         Assert.True(compared > 10000, $"only {compared} comparisons ran; the corpus generator lost its mutations");
         Assert.True(failures.Count == 0, failures.Count + " differences:\n" + string.Join("\n", failures.Take(150)));
+    }
+
+    [Fact]
+    public void Dates_times_and_durations_are_strings_in_the_forms_System_Text_Json_writes_and_read_back()
+    {
+        var text = JsonCodec<DatedTerm>.Serialize(Samples.DatedTerm());
+        Assert.Equal("{\"effectiveFrom\":\"2026-12-01\",\"effectiveTo\":null,\"opensAt\":\"09:30:00\",\"grace\":\"01:30:00\"}", text);
+        Assert.Equal(Samples.DatedTerm(), JsonCodec<DatedTerm>.Deserialize(text));
+        Assert.Equal("\"23:59:59.9999990\"", JsonCodec<TimeOnly?>.Serialize(new TimeOnly(23, 59, 59, 999, 999)));
+        Assert.Equal("\"-1.02:03:04.0050000\"", JsonCodec<TimeSpan>.Serialize(-new TimeSpan(1, 2, 3, 4, 5)));
+        var read = JsonCodec<DatedTerm>.Deserialize(
+            "{\"effectiveFrom\":\"2026\\u002D12-01\",\"effectiveTo\":\"2027-01-31\",\"opensAt\":\"9:5\",\"grace\":\"1.00:00:00\"}");
+        Assert.Equal(new DatedTerm(new DateOnly(2026, 12, 1), new DateOnly(2027, 1, 31), new TimeOnly(9, 5), TimeSpan.FromDays(1)), read);
+    }
+
+    [Fact]
+    public void Random_dates_times_and_durations_write_the_same_bytes_and_read_back_to_the_same_value()
+    {
+        var random = new Random(20261129);
+        var failures = new List<string>();
+        for (var i = 0; i < 500; i++)
+        {
+            var value = Samples.Temporal(random);
+            Write(value, failures);
+            var text = JsonCodec<Temporal>.Serialize(value);
+            var again = JsonCodec<Temporal>.Serialize(JsonCodec<Temporal>.Deserialize(text));
+            if (again != text) failures.Add($"round trip changed {text} into {again}");
+            var stj = JsonSerializer.Serialize(JsonSerializer.Deserialize<Temporal>(text, StjDefault), StjDefault);
+            if (stj != text) failures.Add($"System.Text.Json read {text} as {stj}");
+        }
+        Assert.True(failures.Count == 0, string.Join("\n", failures.Take(20)));
+    }
+
+    [Theory]
+    [InlineData("{\"day\":\"2026-02-30\"}")]
+    [InlineData("{\"day\":\"2026-13-01\"}")]
+    [InlineData("{\"day\":\"0000-01-01\"}")]
+    [InlineData("{\"day\":\"2026-12-1\"}")]
+    [InlineData("{\"day\":\"26-12-01\"}")]
+    [InlineData("{\"day\":\"2026/12/01\"}")]
+    [InlineData("{\"day\":\"2026-12-01T00:00:00\"}")]
+    [InlineData("{\"day\":\" 2026-12-01\"}")]
+    [InlineData("{\"day\":\"2026-12-01 \"}")]
+    [InlineData("{\"day\":\"\"}")]
+    [InlineData("{\"day\":20261201}")]
+    [InlineData("{\"day\":null}")]
+    [InlineData("{\"day\":{\"year\":2026,\"month\":12,\"day\":1}}")]
+    [InlineData("{\"maybeDay\":\"2026-12-32\"}")]
+    [InlineData("{\"days\":[\"2026-12-01\",\"x\"]}")]
+    [InlineData("{\"time\":\"24:00:00\"}")]
+    [InlineData("{\"time\":\"10:60\"}")]
+    [InlineData("{\"time\":\"1.02:00:00\"}")]
+    [InlineData("{\"time\":\"-01:00:00\"}")]
+    [InlineData("{\"time\":\" 10:00\"}")]
+    [InlineData("{\"time\":\"10\"}")]
+    [InlineData("{\"time\":\"10:20:30.\"}")]
+    [InlineData("{\"time\":\"10:20:30.12345678\"}")]
+    [InlineData("{\"time\":36000}")]
+    [InlineData("{\"maybeTime\":\"noon\"}")]
+    [InlineData("{\"span\":\" 00:00:01\"}")]
+    [InlineData("{\"span\":\"00:00:60\"}")]
+    [InlineData("{\"span\":\"\"}")]
+    [InlineData("{\"span\":\"00:00:00:00\"}")]
+    [InlineData("{\"span\":\"P1D\"}")]
+    [InlineData("{\"span\":10}")]
+    [InlineData("{\"maybeSpan\":\"00:00:01x\"}")]
+    public void A_malformed_date_time_or_duration_is_refused_as_System_Text_Json_refuses_it_and_never_read_as_a_default(string input)
+    {
+        Assert.ThrowsAny<JsonException>(() => JsonSerializer.Deserialize<Temporal>(input, StjDefault));
+        Assert.IsType<JsonLiteException>(Record.Exception(() => JsonCodec<Temporal>.Deserialize(input)));
     }
 
     private static void Write<T>(T value, List<string> failures)

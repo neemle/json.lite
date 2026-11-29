@@ -30,6 +30,12 @@ using Neemle.JsonLite.Tests.Fixtures;
 [assembly: JsonLiteRoot(typeof(Mood))]
 [assembly: JsonLiteRoot(typeof(Point))]
 [assembly: JsonLiteRoot(typeof(string))]
+[assembly: JsonLiteRoot(typeof(Temporal))]
+[assembly: JsonLiteRoot(typeof(DatedTerm))]
+[assembly: JsonLiteRoot(typeof(List<Temporal>))]
+[assembly: JsonLiteRoot(typeof(DateOnly))]
+[assembly: JsonLiteRoot(typeof(TimeOnly?))]
+[assembly: JsonLiteRoot(typeof(TimeSpan))]
 
 namespace Neemle.JsonLite.Tests.Fixtures;
 
@@ -256,6 +262,20 @@ public sealed class DefaultSkips
     public string Always { get; set; } = "";
 }
 
+public sealed class Temporal
+{
+    public DateOnly Day { get; set; }
+    public DateOnly? MaybeDay { get; set; }
+    public TimeOnly Time { get; set; }
+    public TimeOnly? MaybeTime { get; set; }
+    public TimeSpan Span { get; set; }
+    public TimeSpan? MaybeSpan { get; set; }
+    public List<DateOnly>? Days { get; set; }
+    public Dictionary<string, TimeOnly>? Opens { get; set; }
+}
+
+public sealed record DatedTerm(DateOnly EffectiveFrom, DateOnly? EffectiveTo, TimeOnly OpensAt, TimeSpan Grace);
+
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(Primitives))]
 [JsonSerializable(typeof(Person))]
@@ -286,6 +306,12 @@ public sealed class DefaultSkips
 [JsonSerializable(typeof(Mood))]
 [JsonSerializable(typeof(Point))]
 [JsonSerializable(typeof(string))]
+[JsonSerializable(typeof(Temporal))]
+[JsonSerializable(typeof(DatedTerm))]
+[JsonSerializable(typeof(List<Temporal>))]
+[JsonSerializable(typeof(DateOnly))]
+[JsonSerializable(typeof(TimeOnly?))]
+[JsonSerializable(typeof(TimeSpan))]
 public sealed partial class ReferenceContext : JsonSerializerContext
 {
 }
