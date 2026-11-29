@@ -1,3 +1,5 @@
+[← Documentation](README.md)
+
 # Changelog
 
 ## Unreleased
@@ -9,7 +11,7 @@
   out by its formatter: four-space indentation, and argument lists and `&&`/`||`/`??` chains broken at 120 columns. The
   generated code is token for token what 0.6.0 produced; only whitespace and line breaks differ.
 - Emitter contract version 4: an embedding generator must be built against Composer 0.7.1 (the contract pins the
-  Composer version, see [emitter API](docs/emitter-api.md)).
+  Composer version, see [emitter API](emitter-api.md)).
 - `JsonCodec<T>.Deserialize` leaves an input without a JSON token, or with more than one value, to `Utf8JsonReader`,
   which refuses it with its own `JsonException` message instead of json.lite's.
 

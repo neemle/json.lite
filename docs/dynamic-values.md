@@ -1,3 +1,5 @@
+[← Documentation](README.md)
+
 # Dynamic values
 
 `JsonLiteValue` holds JSON of any shape: user-defined fields, filter terms, settings blobs, anything whose shape is

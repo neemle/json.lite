@@ -1,3 +1,5 @@
+[← Documentation](README.md)
+
 # Emitter API (contract version 4)
 
 `Neemle.JsonLite.Emit` is the part of json.lite that turns Roslyn type symbols into a reader and a writer per type. The

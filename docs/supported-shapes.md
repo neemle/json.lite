@@ -1,3 +1,5 @@
+[← Documentation](README.md)
+
 # Supported shapes
 
 | Shape | Written as | Notes |

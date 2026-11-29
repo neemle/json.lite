@@ -1,12 +1,12 @@
+[← Documentation](README.md)
+
 # Quickstart
 
 1. Reference the package.
 
+   ```bash
+   dotnet add package Neemle.JsonLite --prerelease
    ```
-   dotnet add package Neemle.JsonLite
-   ```
-
-   Add `--prerelease` for a preview version.
 
 2. Name the types you serialize at the top level. Everything reachable from them through public properties gets a
    codec too.

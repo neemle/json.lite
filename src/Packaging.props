@@ -7,7 +7,7 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageIcon>icon.png</PackageIcon>
-    <PackageReleaseNotes>See CHANGELOG.md: https://github.com/neemle/json.lite/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes>See the CHANGELOG: https://github.com/neemle/json.lite/blob/main/docs/changelog.md</PackageReleaseNotes>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <PackageOutputPath>$(MSBuildThisFileDirectory)../artifacts/</PackageOutputPath>
     <IsPackable>true</IsPackable>
