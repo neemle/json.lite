@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "Neemle.CSharpComposer": {
+        "type": "Direct",
+        "requested": "[0.6.0, )",
+        "resolved": "0.6.0",
+        "contentHash": "axWXyTRs5eiuTm5KcgNUemYMqFoETGwHbSXfBKDOsvtGYX+e218vHwypmFtW1dIhfKf4gUD9ojZiptArq5x4ZA=="
+      }
+    }
+  }
+}

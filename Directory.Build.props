@@ -13,7 +13,9 @@
     <WarningsAsErrors>$(WarningsAsErrors);CS8785;IL2026;IL3050</WarningsAsErrors>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Deterministic>true</Deterministic>
-    <PathMap Condition="'$(Configuration)' == 'Release'">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)'))=/_/</PathMap>
+    <!-- JsonLiteCoverage=true (the CI test build) keeps the real source paths: coverlet cannot find a source behind /_/
+         and then reports nothing. The package build keeps the mapped paths. -->
+    <PathMap Condition="'$(Configuration)' == 'Release' And '$(JsonLiteCoverage)' != 'true'">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)'))=/_/</PathMap>
     <JsonLiteOnCi Condition="'$(GITHUB_ACTIONS)' == 'true' Or '$(CI)' == 'true'">true</JsonLiteOnCi>
     <ContinuousIntegrationBuild Condition="'$(JsonLiteOnCi)' == 'true'">true</ContinuousIntegrationBuild>
     <RepositoryUrl>https://github.com/neemle/json.lite</RepositoryUrl>

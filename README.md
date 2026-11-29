@@ -94,8 +94,11 @@ Details: [build properties](docs/build-properties.md).
 ## Build, test, pack
 
 ```
-dotnet build Neemle.JsonLite.slnx -c Release -warnaserror
-dotnet test tests/Neemle.JsonLite.Tests/Neemle.JsonLite.Tests.csproj -c Release --no-build
+dotnet restore Neemle.JsonLite.slnx --locked-mode
+dotnet build Neemle.JsonLite.slnx -c Release --no-restore -warnaserror -p:JsonLiteCoverage=true
+dotnet test tests/Neemle.JsonLite.Tests/Neemle.JsonLite.Tests.csproj -c Release --no-build \
+  --settings tests/coverage.runsettings --collect:"XPlat Code Coverage" --results-directory TestResults
+dotnet run scripts/CoverageGate.cs -- TestResults Tests 92.48 83.31 94.09
 dotnet pack src/Neemle.JsonLite/Neemle.JsonLite.csproj -c Release -o artifacts
 dotnet run scripts/PackCheck.cs -- package artifacts
 dotnet run --project demo -c Release -- --check
@@ -104,6 +107,19 @@ dotnet publish tests/AotSmoke/AotSmoke.csproj -c Release -o aot-out && aot-out/A
 
 `PackCheck` restores the packed package into a folder of its own (it sets `NUGET_PACKAGES` for the consumer), so a
 shared NuGet cache that already holds the same version cannot stand in for the fresh pack.
+
+The library projects and the tests restore from committed `packages.lock.json` files; after a package reference
+changes, run `dotnet restore` (without `--locked-mode`) and commit the updated lock files. `JsonLiteCoverage=true` keeps
+the real source paths so coverlet can map the coverage; the package build keeps them mapped to `/_/`. The coverage gate
+takes floors in percent for line, branch and method coverage: raise them as tests are added, never lower them; the goal
+is 100.
+
+## CI and release
+
+`.github/workflows/ci.yml` runs on pushes and pull requests to `main`: build and test with the coverage gate, the
+NativeAOT smoke, and the package with `PackCheck` and the demo. Publishing a GitHub release whose tag is `v<Version>`
+(the version in `Directory.Build.props`, from a commit on `main`) runs the same jobs and then pushes the exact package
+they checked to nuget.org through NuGet Trusted Publishing; no API key is stored in the repository.
 
 ## Versioning
 

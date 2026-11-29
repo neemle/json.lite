@@ -3,6 +3,7 @@
   <Import Project="../Packaging.props" />
 
   <PropertyGroup>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <TargetFramework>net10.0</TargetFramework>
     <PackageId>Neemle.JsonLite</PackageId>
     <Description>A source generator that writes a System.Text.Json reader and writer for each of your types at build time, with the small runtime the generated code calls: JsonCodec, an immutable JSON value of any shape (JsonLiteValue) and model attributes of its own. NativeAOT-friendly: no reflection and no serializer context at run time.</Description>

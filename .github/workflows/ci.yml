@@ -2,9 +2,11 @@ name: ci
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
+    branches: [main]
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -16,30 +18,92 @@ env:
 jobs:
   test:
     name: 1 build and test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      NUGET_PACKAGES: ${{ github.workspace }}/.nuget-packages
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install .NET 10 SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
+
+      # A release publishes only the version the source declares, and only from a commit that is on main.
+      - name: Validate release tag and source
+        if: github.event_name == 'release'
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        shell: bash
+        run: |
+          version=$(dotnet msbuild src/Neemle.JsonLite/Neemle.JsonLite.csproj -nologo -getProperty:Version)
+          if [ "$RELEASE_TAG" != "v$version" ]; then
+            printf 'Release tag must equal v%s.\n' "$version" >&2
+            exit 1
+          fi
+          git merge-base --is-ancestor HEAD origin/main
+
+      # The library projects and the tests restore from their committed packages.lock.json. The runtime and the AOT smoke
+      # have no lock file: they reference no package of their own, only the SDK's implicit ILLink/ILCompiler, whose
+      # version follows the SDK.
+      - name: Restore locked dependencies
+        run: dotnet restore Neemle.JsonLite.slnx --locked-mode
+
+      # The library must stay independent: Roslyn and CSharpComposer are analyzer-side only and never reach the runtime.
+      - name: Check the runtime dependency graph
+        shell: bash
+        run: |
+          assets=src/Neemle.JsonLite.Runtime/obj/project.assets.json
+          test -f "$assets"
+          jq -e '.libraries | keys | all(test("^(Microsoft\\.CodeAnalysis|Neemle\\.CSharpComposer)([./]|$)") | not)' "$assets"
+
       - name: Build the solution in Release with every warning an error
-        run: dotnet build Neemle.JsonLite.slnx -c Release -warnaserror
-      - name: Run every test of the library
-        run: dotnet test tests/Neemle.JsonLite.Tests/Neemle.JsonLite.Tests.csproj -c Release --no-build --logger "console;verbosity=normal"
+        run: dotnet build Neemle.JsonLite.slnx -c Release --no-restore -warnaserror -p:JsonLiteCoverage=true
+
+      - name: Run every test of the library with coverage
+        run: >-
+          dotnet test tests/Neemle.JsonLite.Tests/Neemle.JsonLite.Tests.csproj
+          -c Release --no-build --no-restore --settings tests/coverage.runsettings
+          --collect:"XPlat Code Coverage" --results-directory "${{ runner.temp }}/jsonlite-results"
+          --logger "trx;LogFileName=jsonlite-tests.trx" --logger "console;verbosity=normal"
+
+      # Floors in percent for line, branch and method coverage of Runtime, Emit and Generator, compared with the exact
+      # rate (the printed rate is rounded). A ratchet: raise them as tests are added, never lower them; the goal is 100.
+      - name: Gate coverage (line, branch, method)
+        run: dotnet run scripts/CoverageGate.cs -- "${{ runner.temp }}/jsonlite-results" Tests 92.48 83.31 94.09
+
+      - name: Upload test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jsonlite-test-reports
+          path: ${{ runner.temp }}/jsonlite-results/
+          if-no-files-found: warn
 
   aot:
     name: 2 NativeAOT smoke
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install .NET 10 SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
+
       - name: Publish the smoke console with NativeAOT, every warning an error
         run: dotnet publish tests/AotSmoke/AotSmoke.csproj -c Release -r linux-x64 -warnaserror -o aot-out
+
       - name: Run the native binary
         shell: bash
         run: ./aot-out/AotSmoke | tee aot.log && grep -qx 'aot smoke ok' aot.log
@@ -47,19 +111,116 @@ jobs:
   package:
     name: 3 package and demo
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install .NET 10 SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
-      - name: Pack the package into the local feed (nothing is published)
-        run: dotnet pack src/Neemle.JsonLite/Neemle.JsonLite.csproj -c Release -o artifacts -m:1
+
+      - name: Restore the package project from its lock file
+        run: dotnet restore src/Neemle.JsonLite/Neemle.JsonLite.csproj --locked-mode
+
+      - name: Pack the package into the local feed
+        run: dotnet pack src/Neemle.JsonLite/Neemle.JsonLite.csproj -c Release --no-restore -o artifacts -m:1
+
       - name: Check the package and build a throwaway consumer against it
         run: dotnet run scripts/PackCheck.cs -- package artifacts
+
       - name: Run the demo against itself on loopback and require its last line to be "demo ok"
         shell: bash
         run: |
           dotnet run --project demo -c Release -- --check | tee demo.log
           test "$(tail -n 1 demo.log)" = "demo ok"
+
+      # The exact package checked above is the one a release publishes: the publish job never rebuilds it.
+      - name: Upload the checked package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jsonlite-nuget-package
+          path: artifacts/*.nupkg
+          if-no-files-found: error
+
+  publish:
+    name: 4 publish to NuGet
+    if: github.event_name == 'release'
+    needs: [test, aot, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Install .NET 10 SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Download the checked package from this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: jsonlite-nuget-package
+          path: ${{ runner.temp }}/jsonlite-release
+
+      # NuGet Trusted Publishing: the run's OIDC token is exchanged for a short-lived API key; no key is stored.
+      - name: Authenticate to NuGet with Trusted Publishing
+        id: nuget-login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: neemle
+
+      - name: Publish the checked package to NuGet
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          PACKAGE_DIRECTORY: ${{ runner.temp }}/jsonlite-release
+        shell: bash
+        run: |
+          if [ -z "$NUGET_API_KEY" ]; then
+            printf 'NuGet Trusted Publishing did not return a temporary API key.\n' >&2
+            exit 1
+          fi
+          package="$PACKAGE_DIRECTORY/Neemle.JsonLite.${RELEASE_TAG#v}.nupkg"
+          test -f "$package"
+          dotnet nuget push "$package" --api-key "$NUGET_API_KEY" \
+            --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+  prune-runs:
+    # Runs last, whatever the other jobs concluded: keeps the newest KEEP_RUNS workflow runs of the repository and
+    # deletes the older ones. Only pushes to main and releases prune; pull requests never do. A run that has not
+    # completed is skipped, since GitHub cannot delete it.
+    name: 5 prune old runs
+    if: ${{ always() && github.event_name != 'pull_request' }}
+    needs: [test, aot, package, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      KEEP_RUNS: "20"
+    steps:
+      - name: Delete all but the newest workflow runs
+        shell: bash
+        run: |
+          # List first, delete after: deleting while paginating would shift the pages.
+          runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" \
+            --jq '.workflow_runs[] | "\(.id) \(.status)"' | tail -n +$((KEEP_RUNS + 1)))
+          deleted=0
+          while read -r id status; do
+            [ -n "$id" ] || continue
+            if [ "$status" != completed ]; then
+              printf 'Skipping run %s (%s)\n' "$id" "$status"
+            elif gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/runs/$id" --silent; then
+              deleted=$((deleted + 1))
+            else
+              printf '::warning::Could not delete run %s\n' "$id"
+            fi
+          done <<< "$runs"
+          printf 'Kept the newest %s runs, deleted %s.\n' "$KEEP_RUNS" "$deleted"
