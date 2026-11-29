@@ -86,10 +86,9 @@ jobs:
           --collect:"XPlat Code Coverage" --results-directory "${{ runner.temp }}/jsonlite-results"
           --logger "trx;LogFileName=jsonlite-tests.trx" --logger "console;verbosity=normal"
 
-      # Floors in percent for line, branch and method coverage of Runtime, Emit and Generator, compared with the exact
-      # rate (the printed rate is rounded). A ratchet: raise them as tests are added, never lower them; the goal is 100.
+      # Line, branch and method coverage of Runtime, Emit and Generator must each be 100% (the gate's default floors).
       - name: Gate coverage (line, branch, method)
-        run: dotnet run scripts/CoverageGate.cs -- "${{ runner.temp }}/jsonlite-results" Tests 92.48 83.31 94.09
+        run: dotnet run scripts/CoverageGate.cs -- "${{ runner.temp }}/jsonlite-results" Tests
 
       - name: Upload test and coverage reports
         if: always()

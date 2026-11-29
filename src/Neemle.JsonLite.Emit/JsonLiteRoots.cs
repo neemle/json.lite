@@ -15,9 +15,9 @@ public static class JsonLiteRoots
         CancellationToken cancellationToken = default)
     {
         var found = new Dictionary<string, ITypeSymbol>(StringComparer.Ordinal);
-        void Add(ITypeSymbol? type)
+        void Add(ITypeSymbol type)
         {
-            if (type is null || type.TypeKind == TypeKind.Error) return;
+            if (type.TypeKind == TypeKind.Error) return;
             var key = Planner.Display(type);
             if (!found.ContainsKey(key)) found[key] = Planner.Strip(type);
         }
@@ -34,7 +34,7 @@ public static class JsonLiteRoots
         return found.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Value).ToImmutableArray();
     }
 
-    private static void Walk(INamespaceOrTypeSymbol container, ImmutableHashSet<string> names, Action<ITypeSymbol?> add,
+    private static void Walk(INamespaceOrTypeSymbol container, ImmutableHashSet<string> names, Action<ITypeSymbol> add,
         CancellationToken cancellationToken)
     {
         foreach (var member in container.GetMembers())
@@ -72,5 +72,5 @@ public static class JsonLiteRoots
     }
 
     private static bool Carries(ISymbol symbol, ImmutableHashSet<string> names) =>
-        symbol.GetAttributes().Any(a => a.AttributeClass is { } c && names.Contains(Planner.MetadataName(c)));
+        symbol.GetAttributes().Any(a => names.Contains(Planner.MetadataName(a.AttributeClass!)));
 }

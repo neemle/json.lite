@@ -105,7 +105,7 @@ dotnet restore Neemle.JsonLite.slnx --locked-mode
 dotnet build Neemle.JsonLite.slnx -c Release --no-restore -warnaserror -p:JsonLiteCoverage=true
 dotnet test tests/Neemle.JsonLite.Tests/Neemle.JsonLite.Tests.csproj -c Release --no-build \
   --settings tests/coverage.runsettings --collect:"XPlat Code Coverage" --results-directory TestResults
-dotnet run scripts/CoverageGate.cs -- TestResults Tests 92.48 83.31 94.09
+dotnet run scripts/CoverageGate.cs -- TestResults Tests
 dotnet pack src/Neemle.JsonLite/Neemle.JsonLite.csproj -c Release -o artifacts
 dotnet run scripts/PackCheck.cs -- package artifacts
 dotnet run --project demo -c Release -- --check
@@ -118,8 +118,8 @@ shared NuGet cache that already holds the same version cannot stand in for the f
 The library projects and the tests restore from committed `packages.lock.json` files; after a package reference
 changes, run `dotnet restore` (without `--locked-mode`) and commit the updated lock files. `JsonLiteCoverage=true` keeps
 the real source paths so coverlet can map the coverage; the package build keeps them mapped to `/_/`. The coverage gate
-takes floors in percent for line, branch and method coverage: raise them as tests are added, never lower them; the goal
-is 100.
+requires 100% line, branch and method coverage of the runtime, the emitter and the generator, and lists every uncovered
+line, branch and method when it fails.
 
 ## CI and release
 
