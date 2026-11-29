@@ -4,9 +4,16 @@
        folder, so a fresh pack is always the one the demo builds against (Directory.Build.targets clears it).
        JsonLitePackageVersion is the version of that pack: the 0.0.0-dev placeholder of a local pack, or the version CI
        packed (-p:JsonLitePackageVersion). -->
+  <!-- Everything else (the .NET and ASP.NET runtime packs, the NativeAOT compiler) comes from the user's global NuGet
+       cache, read as a fallback folder: restore only reads a fallback folder and never writes to it, so the private
+       folder holds little more than the fresh Neemle.JsonLite instead of a second copy of every runtime pack. -->
   <PropertyGroup>
     <JsonLitePackageVersion Condition="'$(JsonLitePackageVersion)' == ''">0.0.0-dev</JsonLitePackageVersion>
     <RestorePackagesPath>$(MSBuildThisFileDirectory)../artifacts/.demo-packages</RestorePackagesPath>
+    <JsonLiteGlobalPackages Condition="'$(NUGET_PACKAGES)' != ''">$(NUGET_PACKAGES)</JsonLiteGlobalPackages>
+    <JsonLiteGlobalPackages Condition="'$(JsonLiteGlobalPackages)' == '' And '$(HOME)' != ''">$(HOME)/.nuget/packages</JsonLiteGlobalPackages>
+    <JsonLiteGlobalPackages Condition="'$(JsonLiteGlobalPackages)' == '' And '$(USERPROFILE)' != ''">$(USERPROFILE)/.nuget/packages</JsonLiteGlobalPackages>
+    <RestoreAdditionalProjectFallbackFolders Condition="'$(JsonLiteGlobalPackages)' != '' And Exists('$(JsonLiteGlobalPackages)')">$(JsonLiteGlobalPackages)</RestoreAdditionalProjectFallbackFolders>
   </PropertyGroup>
 
 </Project>

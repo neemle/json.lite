@@ -15,6 +15,10 @@
       <_PackedStampSeen Condition="Exists('$(_PackedStampFile)')">$([System.IO.File]::ReadAllText('$(_PackedStampFile)'))</_PackedStampSeen>
       <_PackedIsStale Condition="'$(_PackedStamp)' != '$(_PackedStampSeen)'">true</_PackedIsStale>
     </PropertyGroup>
+    <!-- A fallback folder is read before the artifacts/ feed, so a copy of the same version in the global cache would
+         silently stand in for the fresh pack. Refuse that instead of building against it. -->
+    <Error Condition="'$(JsonLiteGlobalPackages)' != '' And Exists('$(JsonLiteGlobalPackages)/neemle.jsonlite/$(JsonLitePackageVersion.ToLowerInvariant())')"
+           Text="The global NuGet cache holds Neemle.JsonLite $(JsonLitePackageVersion) ($(JsonLiteGlobalPackages)/neemle.jsonlite/$(JsonLitePackageVersion.ToLowerInvariant())), which the demo would use instead of the package in artifacts/. Delete that folder and run again." />
     <RemoveDir Directories="$(RestorePackagesPath)/neemle.jsonlite" Condition="'$(_PackedIsStale)' == 'true'" />
     <MakeDir Directories="$(RestorePackagesPath)" Condition="'$(_PackedIsStale)' == 'true'" />
     <WriteLinesToFile File="$(_PackedStampFile)" Lines="$(_PackedStamp)" Overwrite="true" WriteOnlyWhenDifferent="true" Condition="'$(_PackedIsStale)' == 'true'" />
