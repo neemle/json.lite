@@ -1,3 +1,5 @@
+[← Documentation](README.md)
+
 # Build properties
 
 Set in the project file of the assembly that declares the roots. The package's `buildTransitive` props make each of them

@@ -1,3 +1,5 @@
+[← Documentation](README.md)
+
 # Diagnostics
 
 Every diagnostic is an error: the generator never expands a shape it cannot write faithfully.
