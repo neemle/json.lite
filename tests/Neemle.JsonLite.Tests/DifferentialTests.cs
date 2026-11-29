@@ -26,7 +26,7 @@ public sealed class DifferentialTests
         "\"2026-01-02T03:04:05+02:00\"", "\"2026-13-45\"", "\"Sad\"", "\"sad\"", "\"VERYHAPPY\"", "\"Nope\"", "\"Green\"",
         "\"5\"", "\"0x10\"", "\" 1\"", "\"ab\"", "\"\\u0041\"", "\"NaN\"",
         "\"2026-12-01\"", "\"2024-02-29\"", "\"2026-02-29\"", "\"0000-01-01\"", "\"10:20:30\"", "\"9:5\"", "\"23:59:59.9999999\"",
-        "\"24:00:00\"", "\"1.02:03:04.5\"", "\"-00:00:01\"", "\"2026\\u002D12-01\"",
+        "\"24:00:00\"", "\"1.02:03:04.5\"", "\"-00:00:01\"", "\"2026\\u002D12-01\"", "\"\\uD800\"", "\"a\\uDC00\"", "1.50", "-0", "1E+2",
     };
 
     [Fact]
@@ -297,7 +297,7 @@ public sealed class DifferentialTests
         {
             return "ok " + JsonSerializer.Serialize(value, printer);
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException)
+        catch (Exception e) when (e is JsonException or InvalidOperationException or ArgumentException)
         {
             return "ok, unprintable: " + e.GetType().Name;
         }
@@ -355,9 +355,7 @@ public sealed class DifferentialTests
                 yield return text.Replace("\"" + name + "\":", "\"" + char.ToUpperInvariant(name[0]) + name[1..] + "\":", StringComparison.Ordinal);
                 foreach (var alternate in Alternates)
                 {
-                    var copy = (JsonObject)obj.DeepClone();
-                    copy[name] = JsonNode.Parse(alternate);
-                    yield return copy.ToJsonString();
+                    if (Replace(obj, name, alternate) is { } replaced) yield return replaced;
                     yield return text.Length > 2 ? text[..^1] + ",\"" + name + "\":" + alternate + "}" : text;
                 }
                 if (depth < 2)
@@ -375,9 +373,8 @@ public sealed class DifferentialTests
             {
                 foreach (var alternate in Alternates)
                 {
-                    var copy = (JsonArray)array.DeepClone();
-                    copy[0] = JsonNode.Parse(alternate);
-                    yield return copy.ToJsonString();
+                    if (Replace(array, alternate) is { } replaced) yield return replaced;
+                    yield return text[..^1] + "," + alternate + "]";
                 }
                 if (depth < 2)
                     foreach (var inner in Mutate(array[0], depth + 1))

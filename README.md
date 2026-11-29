@@ -1,41 +1,85 @@
 # json.lite
 
-A source generator that writes a `System.Text.Json` reader and writer for each of your types at build time. The generated
-code calls `Utf8JsonWriter` and `Utf8JsonReader` directly: no reflection, no `JsonSerializerContext`, nothing to
-register by hand. It is NativeAOT-friendly and its output is the same in every build.
+A source generator that writes a JSON reader and writer for each of your types at build time. The generated code calls
+`Utf8JsonWriter` and `Utf8JsonReader` directly: no reflection, no `JsonSerializerContext`, nothing to register by hand.
+It is NativeAOT-friendly and its output is the same in every build.
 
 ```csharp
 [assembly: Neemle.JsonLite.JsonLiteRoot(typeof(Order))]
 
-public sealed record Order(Guid Id, IReadOnlyList<Line> Lines);
+public sealed record Order(Guid Id, IReadOnlyList<Line> Lines)
+{
+    public Dictionary<string, JsonLiteValue>? Fields { get; init; }   // JSON of any shape, kept byte for byte
+}
 public sealed record Line(string Sku, int Quantity);
 
-var json = JsonCodec<Order>.Serialize(order);          // {"id":"...","lines":[{"sku":"a","quantity":2}]}
+var json = JsonCodec<Order>.Serialize(order);          // {"id":"...","lines":[{"sku":"a","quantity":2}],"fields":null}
 var back = JsonCodec<Order>.Deserialize(json);
 ```
 
 - **One package**, `Neemle.JsonLite`: the generator, the emitter other generators can embed, and the small runtime.
 - **Bytes match the System.Text.Json source generator** for the supported shapes, and so does what is accepted and
   what is refused. The test suite checks both against the BCL generator on a mutation corpus.
-- **Pre-release (0.x)**: names and generated shapes may change between versions.
+- **No System.Text.Json in your model.** json.lite has its own attributes and its own dynamic value type; the
+  `System.Text.Json` attributes are still honoured.
 
-## Documentation
+## Install
 
-- [Quickstart](docs/quickstart.md)
-- [Supported shapes](docs/supported-shapes.md)
-- [Diagnostics](docs/diagnostics.md)
-- [Build properties](docs/build-properties.md)
-- [Emitter API](docs/emitter-api.md): embedding the emitter in another source generator.
+```xml
+<PackageReference Include="Neemle.JsonLite" Version="0.1.0-pre.5" />
+```
+
+The package carries the generator and the emitter as analyzers, the runtime as `lib/net10.0`, and `buildTransitive`
+props that expose the build properties below. It needs .NET 10. Its one dependency, `Neemle.CSharpComposer`, is used at
+build time only and is never copied into your output.
+
+## Runtime (`Neemle.JsonLite`)
+
+| Type | What it is |
+|------|------------|
+| `JsonCodec<T>` | `Serialize`, `SerializeToUtf8Bytes`, `Deserialize(string or UTF-8 bytes, options)`, and `Write(writer, value)` / `Read(ref reader, options)` for your own reader and writer. Filled for every root by a generated module initializer; first registration wins. |
+| `JsonCodec` | `Write<T>(T) -> string` and `Read<T>(string) -> T`, the shape a binding property can name. |
+| `JsonLiteReadOptions` | `Default` (case-sensitive names, numbers only from number tokens) and `Web` (both relaxed, as `JsonSerializerDefaults.Web` reads). |
+| `JsonLiteException` | Every json.lite refusal; it derives from `JsonException`, which is what malformed input throws, so catch `JsonException`. |
+| `JsonLiteValue`, `JsonLiteKind` | An immutable JSON value of any shape with typed accessors, value equality and a byte-equal round trip. See [dynamic values](docs/dynamic-values.md). |
+| `JsonLiteRoot` | Names a root on the assembly or on a type. |
+| `JsonLiteName`, `JsonLiteIgnore`, `JsonLiteStringEnum`, `JsonLiteRequired`, `JsonLiteConstructor`, `JsonLiteDisallowUnmapped` | Model attributes. See [supported shapes](docs/supported-shapes.md#attributes). |
+
+## Generator
+
+Roots are named with `[assembly: JsonLiteRoot(typeof(T))]`, `[JsonLiteRoot]` on a type (or `[JsonLiteRoot(typeof(T))]`
+on any type), or any attribute named in `JsonLiteRootAttributes` on a type, property, field or parameter. Every type
+reachable from a root through public properties gets a codec too. A shape json.lite cannot write faithfully is a build
+error (JSONLITE001 to JSONLITE008), never a guess. See the [quickstart](docs/quickstart.md),
+[supported shapes](docs/supported-shapes.md) and [diagnostics](docs/diagnostics.md).
+
+## Emitter (`Neemle.JsonLite.Emit`)
+
+Another source generator can embed the emitter and emit the codecs of its own roots, with its own adapters, so one
+assembly is served by exactly one emitter (`JsonLiteEmbedded=true` stands the standalone generator down). The contract
+is versioned (`JsonLiteEmitter.ContractVersion`, now 3): see [emitter API](docs/emitter-api.md).
+
+## Build properties
+
+| Property | Default | Effect |
+|----------|---------|--------|
+| `JsonLiteRootAttributes` | (none) | Attribute full names whose carriers (or whose members' types) are roots; matched by name, from any assembly. |
+| `JsonLiteNaming` | `CamelCase` | `CamelCase` or `AsDeclared` for names without a name attribute. |
+| `JsonLiteEnumStyle` | `Number` | `Number` or `String` for enums without a string-style attribute. |
+| `JsonLiteNameAttributes`, `JsonLiteIgnoreAttributes`, `JsonLiteStringEnumAttributes` | json.lite's and System.Text.Json's | Further attributes to honour, after the defaults. |
+| `JsonLiteEmbedded` | (unset) | `true` when another generator embeds the emitter. |
+
+Details: [build properties](docs/build-properties.md).
 
 ## Repository
 
 | Path | What it is |
 |------|------------|
-| `src/Neemle.JsonLite.Runtime` | `JsonCodec<T>`, the read options, the refusal exception and the helpers the generated code calls. |
+| `src/Neemle.JsonLite.Runtime` | `JsonCodec<T>`, `JsonLiteValue`, the attributes, the read options, the refusal exception and the helpers the generated code calls. |
 | `src/Neemle.JsonLite.Emit` | The type walk and the reader/writer emitter, written through Neemle.CSharpComposer. |
 | `src/Neemle.JsonLite.Generator` | The standalone incremental generator. |
 | `src/Neemle.JsonLite` | The pack project and its `buildTransitive` files. |
-| `tests/Neemle.JsonLite.Tests` | Differential tests against the System.Text.Json source generator, round-trip property tests and generator tests. |
+| `tests/Neemle.JsonLite.Tests` | Differential tests against the System.Text.Json source generator (bytes, and accept/refuse on a mutation corpus), `JsonLiteValue` against `JsonElement`, round-trip property tests and generator tests. |
 | `tests/AotSmoke` | A `PublishAot` console checked by CI. |
 | `tests/PackConsumer` | The throwaway consumer `scripts/PackCheck.cs` builds against the packed package. |
 | `demo` | A console and a minimal-API endpoint that consume the packed package; `--check` drives it over HTTP. |
@@ -48,7 +92,15 @@ dotnet test tests/Neemle.JsonLite.Tests/Neemle.JsonLite.Tests.csproj -c Release 
 dotnet pack src/Neemle.JsonLite/Neemle.JsonLite.csproj -c Release -o artifacts
 dotnet run scripts/PackCheck.cs -- package artifacts
 dotnet run --project demo -c Release -- --check
+dotnet publish tests/AotSmoke/AotSmoke.csproj -c Release -o aot-out && aot-out/AotSmoke
 ```
+
+`PackCheck` restores the packed package into a folder of its own (it sets `NUGET_PACKAGES` for the consumer), so a
+shared NuGet cache that already holds the same version cannot stand in for the fresh pack.
+
+## Versioning
+
+0.x: names and generated shapes may change between minor versions; each change is in the [CHANGELOG](CHANGELOG.md).
 
 ## License
 

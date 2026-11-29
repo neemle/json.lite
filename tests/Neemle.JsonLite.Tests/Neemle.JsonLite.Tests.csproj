@@ -9,7 +9,12 @@
     <RootNamespace>Neemle.JsonLite.Tests</RootNamespace>
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
     <CompilerGeneratedFilesOutputPath>$(MSBuildProjectDirectory)/obj/gen</CompilerGeneratedFilesOutputPath>
+    <JsonLiteRootAttributes>Neemle.JsonLite.Tests.Fixtures.StoredAsJsonAttribute</JsonLiteRootAttributes>
   </PropertyGroup>
+
+  <ItemGroup>
+    <CompilerVisibleProperty Include="JsonLiteRootAttributes" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />

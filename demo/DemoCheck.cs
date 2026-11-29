@@ -42,8 +42,18 @@ public static class DemoCheck
         ok &= Report(6, "a date that does not exist is refused with 400", badDate.StatusCode == HttpStatusCode.BadRequest,
             await badDate.Content.ReadAsStringAsync());
 
+        const string fields = """{"estimate":2.50,"labels":["ui","bug"],"place":{"lat":50.45,"lon":30.52},"done":false,"owner":null}""";
+        var custom = await http.PostAsync("/notes", Body("""{"title":"fields","fields":""" + fields + "}"));
+        var customBody = await custom.Content.ReadAsStringAsync();
+        var withFields = custom.StatusCode == HttpStatusCode.Created ? JsonCodec<Note>.Deserialize(customBody) : null;
+        ok &= Report(7, "custom fields of any shape come back byte for byte, and are read as values",
+            customBody.Contains("\"fields\":" + fields, StringComparison.Ordinal) && !customBody.Contains("owner\":\"server", StringComparison.Ordinal)
+            && withFields?.Fields is { } f && f["estimate"].GetDecimal() == 2.5m && f["place"]["lat"]!.GetDouble() == 50.45
+            && f["labels"][1].GetString() == "bug" && f["owner"].IsNull,
+            customBody);
+
         var missing = await http.GetAsync($"/notes/{Guid.Empty}");
-        ok &= Report(7, "an unknown id is 404 with a JSON problem", missing.StatusCode == HttpStatusCode.NotFound,
+        ok &= Report(8, "an unknown id is 404 with a JSON problem", missing.StatusCode == HttpStatusCode.NotFound,
             await missing.Content.ReadAsStringAsync());
         return ok;
     }

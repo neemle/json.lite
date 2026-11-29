@@ -6,7 +6,8 @@
     <PackageProjectUrl>https://github.com/neemle/json.lite</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageReleaseNotes>Pre-release; the API is unstable.</PackageReleaseNotes>
+    <PackageReleaseNotes>See CHANGELOG.md: https://github.com/neemle/json.lite/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <PackageOutputPath>$(MSBuildThisFileDirectory)../artifacts/</PackageOutputPath>
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>

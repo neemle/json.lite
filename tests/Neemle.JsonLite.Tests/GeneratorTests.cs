@@ -86,6 +86,69 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void A_root_attribute_from_an_assembly_json_lite_does_not_reference_is_matched_by_its_full_name()
+    {
+        var attributes = CSharpCompilation.Create("Storage.Attributes",
+            new[] { CSharpSyntaxTree.ParseText("namespace Storage; [System.AttributeUsage(System.AttributeTargets.All)] public sealed class JsonColumnAttribute : System.Attribute { }") },
+            References.Where(r => !Path.GetFileName(r.Display ?? "").StartsWith("Neemle.JsonLite", StringComparison.Ordinal)),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var image = new MemoryStream();
+        Assert.True(attributes.Emit(image).Success);
+        Assert.DoesNotContain(attributes.ReferencedAssemblyNames, a => a.Name.StartsWith("Neemle.JsonLite", StringComparison.Ordinal));
+        const string source = """
+            namespace App;
+            public sealed class Settings { public string Theme { get; set; } = ""; public System.Collections.Generic.List<Nested.Item>? Items { get; set; } }
+            public static class Nested { public sealed record Item(int Id, Neemle.JsonLite.JsonLiteValue? Extra); }
+            public sealed class Entity
+            {
+                [Storage.JsonColumn] public Settings? Settings { get; set; }
+                [Storage.JsonColumn] public System.Collections.Generic.Dictionary<string, Neemle.JsonLite.JsonLiteValue>? Fields { get; set; }
+                [Storage.JsonColumn] public Neemle.JsonLite.JsonLiteValue? Raw;
+                public int NotARoot { get; set; }
+            }
+            public sealed record Row(int Id, [Storage.JsonColumn] System.Collections.Generic.List<Nested.Item> Items);
+            """;
+        var run = Run(source, "Fixture.Assembly", MetadataReference.CreateFromImage(image.ToArray()), ("JsonLiteRootAttributes", " Other.Missing ; Storage.JsonColumnAttribute "));
+        Assert.Empty(run.Diagnostics);
+        Assert.Contains("JsonCodec<global::App.Settings>.Register", run.Text);
+        Assert.Contains("JsonCodec<global::App.Nested.Item>.Register", run.Text);
+        Assert.Contains("JsonCodec<global::System.Collections.Generic.Dictionary<string, global::Neemle.JsonLite.JsonLiteValue>>.Register", run.Text);
+        Assert.Contains("JsonCodec<global::System.Collections.Generic.List<global::App.Nested.Item>>.Register", run.Text);
+        Assert.Contains("JsonCodec<global::Neemle.JsonLite.JsonLiteValue>.Register", run.Text);
+        Assert.Contains("global::Neemle.JsonLite.JsonLiteRead.Dynamic(ref r, o)", run.Text);
+        Assert.DoesNotContain("JsonCodec<global::App.Entity>", run.Text);
+        Assert.DoesNotContain("JsonCodec<global::App.Row>", run.Text);
+        var problems = run.Output.GetDiagnostics().Where(d => d.Severity >= DiagnosticSeverity.Warning).ToList();
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
+    }
+
+    [Fact]
+    public void Json_lite_attributes_come_before_System_Text_Json_attributes_and_a_build_property_attribute_after_both()
+    {
+        const string source = """
+            [assembly: Neemle.JsonLite.JsonLiteRoot(typeof(App.Root))]
+            namespace App;
+            [System.AttributeUsage(System.AttributeTargets.All)] public sealed class WireNameAttribute(string name) : System.Attribute { public string Name { get; } = name; }
+            public sealed class Root
+            {
+                [WireName("wire")] [System.Text.Json.Serialization.JsonPropertyName("stj")] [Neemle.JsonLite.JsonLiteName("lite")] public int A { get; set; }
+                [WireName("wire")] [System.Text.Json.Serialization.JsonPropertyName("stj")] public int B { get; set; }
+                [WireName("wire2")] public int C { get; set; }
+                [System.Text.Json.Serialization.JsonIgnore] [Neemle.JsonLite.JsonLiteIgnore(Neemle.JsonLite.JsonLiteIgnoreCondition.WhenWritingDefault)] public int D { get; set; }
+                [Neemle.JsonLite.JsonLiteIgnore] public int E { get; set; }
+            }
+            """;
+        var run = Run(source, ("JsonLiteNameAttributes", "App.WireNameAttribute"));
+        Assert.Empty(run.Diagnostics);
+        Assert.Contains("WritePropertyName(\"lite\")", run.Text);
+        Assert.Contains("WritePropertyName(\"stj\")", run.Text);
+        Assert.Contains("WritePropertyName(\"wire2\")", run.Text);
+        Assert.Contains("EqualityComparer<int>.Default.Equals(v.D, default(int))", run.Text);
+        Assert.DoesNotContain("WritePropertyName(\"wire\")", run.Text);
+        Assert.DoesNotContain("WritePropertyName(\"e\")", run.Text);
+    }
+
+    [Fact]
     public void A_root_attribute_on_a_type_names_that_type_or_the_type_it_is_given()
     {
         const string source = """
@@ -198,6 +261,9 @@ public sealed class GeneratorTests
             public System.DateTimeOffset? When { get; set; }
             public decimal[] Amounts { get; set; } = System.Array.Empty<decimal>();
             public int @class { get; set; }
+            public Neemle.JsonLite.JsonLiteValue? Any { get; set; }
+            [Neemle.JsonLite.JsonLiteName("custom")] public System.Collections.Generic.Dictionary<string, Neemle.JsonLite.JsonLiteValue>? Fields { get; set; }
+            [Neemle.JsonLite.JsonLiteIgnore(Neemle.JsonLite.JsonLiteIgnoreCondition.WhenWritingNull)] public System.Collections.Generic.List<Neemle.JsonLite.JsonLiteValue?>? Terms { get; set; }
         }
         public struct Pair { public int A { get; set; } public string? B { get; set; } }
         """;

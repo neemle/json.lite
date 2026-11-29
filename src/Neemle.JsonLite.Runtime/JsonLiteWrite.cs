@@ -22,6 +22,12 @@ public static class JsonLiteWrite
 
     public static void Element(Utf8JsonWriter writer, JsonElement value) => value.WriteTo(writer);
 
+    public static void Dynamic(Utf8JsonWriter writer, JsonLiteValue? value)
+    {
+        if (value is null) writer.WriteNullValue();
+        else value.WriteTo(writer);
+    }
+
     public static void DateOnly(Utf8JsonWriter writer, DateOnly value)
     {
         Span<byte> buffer = stackalloc byte[10];

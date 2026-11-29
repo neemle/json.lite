@@ -179,4 +179,23 @@ internal static class Samples
     {
         Count = -3, MaybeCount = 0, Text = "", At = new Point(0, 1), Color = Color.Blue, Tags = new List<string>(), Always = "a",
     };
+
+    internal static DynamicReference DynamicReference() => new()
+    {
+        Value = Element("{\"a\":[1,2.50,\"x\",true,null,{\"b\":-0}],\"c\":1e2}"),
+        Fields = new Dictionary<string, JsonElement>
+        {
+            ["price"] = Element("1.50"),
+            ["label"] = Element("\"t\""),
+            ["place"] = Element("{\"lat\":50.45,\"tags\":[]}"),
+        },
+        Terms = new List<JsonElement> { Element("\"x\""), Element("1"), Element("{\"op\":\"eq\",\"value\":null}") },
+        Name = "n",
+    };
+
+    private static JsonElement Element(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.Clone();
+    }
 }

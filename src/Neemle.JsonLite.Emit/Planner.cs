@@ -17,6 +17,9 @@ internal sealed class Planner
     private const string JsonRequiredAttribute = "System.Text.Json.Serialization.JsonRequiredAttribute";
     private const string JsonUnmappedMemberHandlingAttribute = "System.Text.Json.Serialization.JsonUnmappedMemberHandlingAttribute";
     private const string StringEnumConverter = "System.Text.Json.Serialization.JsonStringEnumConverter";
+    private const string JsonLiteRequired = "Neemle.JsonLite.JsonLiteRequiredAttribute";
+    private const string JsonLiteConstructor = "Neemle.JsonLite.JsonLiteConstructorAttribute";
+    private const string JsonLiteDisallowUnmapped = "Neemle.JsonLite.JsonLiteDisallowUnmappedAttribute";
 
     private static readonly SymbolDisplayFormat Format = SymbolDisplayFormat.FullyQualifiedFormat
         .WithMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers | SymbolDisplayMiscellaneousOptions.UseSpecialTypes);
@@ -166,7 +169,7 @@ internal sealed class Planner
             }
         }
         if (type.SpecialType == SpecialType.System_Object)
-            return Unsupported(type, site, via, "object has no shape to write; use JsonElement for arbitrary JSON");
+            return Unsupported(type, site, via, "object has no shape to write; use JsonLiteValue for arbitrary JSON");
         if (type.TypeKind == TypeKind.Interface)
             return Unsupported(type, site, via, "an interface is not expanded; use a concrete type or an adapter");
         if (type.TypeKind == TypeKind.Delegate)
@@ -225,7 +228,7 @@ internal sealed class Planner
                 var assign = !setter ? Assign.None : property.SetMethod!.IsInitOnly ? Assign.Init : Assign.Setter;
                 var whenNotNull = ignore == IgnoreKind.WhenWritingNull && CanBeNull(property.Type);
                 members.Add(new MemberShape(property.Name, JsonName(property, attributes), typeId, Display(Strip(property.Type)),
-                    true, assign, property.IsRequired || attributes.Any(a => Is(a, JsonRequiredAttribute)), whenNotNull,
+                    true, assign, property.IsRequired || attributes.Any(a => Is(a, JsonLiteRequired) || Is(a, JsonRequiredAttribute)), whenNotNull,
                     property.IsRequired, ignore == IgnoreKind.WhenWritingDefault));
                 symbols.Add(property);
                 entries.Add((members[members.Count - 1].JsonName, members.Count - 1));
@@ -248,10 +251,10 @@ internal sealed class Planner
     {
         parameters = new List<ParameterShape>();
         var constructors = type.InstanceConstructors.Where(c => !c.IsImplicitlyDeclared || c.Parameters.Length == 0).ToList();
-        var marked = constructors.Where(c => c.GetAttributes().Any(a => Is(a, JsonConstructorAttribute))).ToList();
+        var marked = constructors.Where(c => c.GetAttributes().Any(a => Is(a, JsonLiteConstructor) || Is(a, JsonConstructorAttribute))).ToList();
         IMethodSymbol? chosen;
         if (marked.Count > 1)
-            return Fail(type, display, "more than one constructor carries [JsonConstructor]");
+            return Fail(type, display, "more than one constructor carries [JsonLiteConstructor] or [JsonConstructor]");
         if (marked.Count == 1) chosen = marked[0];
         else
         {
@@ -263,7 +266,7 @@ internal sealed class Planner
                 if (visible.Count != 1)
                     return Fail(type, display, visible.Count == 0
                         ? "it has no public constructor"
-                        : "it has several public constructors and none without parameters; mark one with [JsonConstructor]");
+                        : "it has several public constructors and none without parameters; mark one with [JsonLiteConstructor]");
                 chosen = visible[0];
             }
         }
@@ -334,9 +337,8 @@ internal sealed class Planner
             if (!field.HasConstantValue) continue;
             var value = Convert.ToString(field.ConstantValue, CultureInfo.InvariantCulture)!;
             var name = field.Name;
-            foreach (var attribute in field.GetAttributes())
-                if (options.EnumMemberNameAttributes.Any(n => Is(attribute, n)) && attribute.ConstructorArguments.FirstOrDefault().Value is string renamed)
-                    name = renamed;
+            if (First(field.GetAttributes(), options.EnumMemberNameAttributes, a => a.ConstructorArguments.FirstOrDefault().Value is string) is { } renamed)
+                name = (string)renamed.ConstructorArguments[0].Value!;
             if (values.Add(value)) members.Add(new EnumMemberShape(field.Name, name, value));
         }
         return Shape(id, display, ShapeKind.Enum, type) with
@@ -365,10 +367,13 @@ internal sealed class Planner
 
     private IgnoreKind Ignore(ImmutableArray<AttributeData> attributes, IPropertySymbol property, string owner)
     {
-        foreach (var attribute in attributes)
+        var attribute = First(attributes, options.IgnoreAttributes);
+        if (attribute is not null)
         {
-            if (!options.IgnoreAttributes.Any(n => Is(attribute, n))) continue;
             var condition = attribute.NamedArguments.FirstOrDefault(a => a.Key == "Condition").Value;
+            if ((condition.IsNull || condition.Value is null) && attribute.ConstructorArguments.Length == 1
+                && attribute.ConstructorArguments[0].Kind == TypedConstantKind.Enum)
+                condition = attribute.ConstructorArguments[0];
             if (condition.IsNull || condition.Value is null) return IgnoreKind.Always;
             var text = condition.Type is INamedTypeSymbol enumType
                 ? enumType.GetMembers().OfType<IFieldSymbol>().FirstOrDefault(f => Equals(f.ConstantValue, condition.Value))?.Name
@@ -389,9 +394,8 @@ internal sealed class Planner
 
     private string JsonName(IPropertySymbol property, ImmutableArray<AttributeData> attributes)
     {
-        foreach (var attribute in attributes)
-            if (options.NameAttributes.Any(n => Is(attribute, n)) && attribute.ConstructorArguments.FirstOrDefault().Value is string name)
-                return name;
+        if (First(attributes, options.NameAttributes, a => a.ConstructorArguments.FirstOrDefault().Value is string) is { } named)
+            return (string)named.ConstructorArguments[0].Value!;
         return options.Naming == JsonLiteNaming.CamelCase ? CamelCase.Convert(property.Name) : property.Name;
     }
 
@@ -451,6 +455,7 @@ internal sealed class Planner
             "System.TimeOnly" => "TimeOnly",
             "System.TimeSpan" => "TimeSpan",
             "System.Text.Json.JsonElement" => "Element",
+            "Neemle.JsonLite.JsonLiteValue" => "Dynamic",
             _ => null,
         };
     }
@@ -530,8 +535,18 @@ internal sealed class Planner
 
     // [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] on the type itself, as System.Text.Json reads it.
     private static bool DisallowsUnmapped(INamedTypeSymbol type) =>
-        type.GetAttributes().Any(a => Is(a, JsonUnmappedMemberHandlingAttribute)
+        type.GetAttributes().Any(a => Is(a, JsonLiteDisallowUnmapped) || Is(a, JsonUnmappedMemberHandlingAttribute)
             && a.ConstructorArguments.FirstOrDefault().Value is int handling && handling == 1);
+
+    // The first attribute present whose name comes earliest in names: the order of an option list is its precedence.
+    private static AttributeData? First(ImmutableArray<AttributeData> attributes, ImmutableArray<string> names,
+        Func<AttributeData, bool>? usable = null)
+    {
+        foreach (var name in names)
+            foreach (var attribute in attributes)
+                if (Is(attribute, name) && (usable is null || usable(attribute))) return attribute;
+        return null;
+    }
 
     private static bool Is(AttributeData attribute, string metadataName) =>
         attribute.AttributeClass is { } c && MetadataName(c) == metadataName;

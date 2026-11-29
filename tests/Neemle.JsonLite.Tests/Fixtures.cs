@@ -312,6 +312,12 @@ public sealed record DatedTerm(DateOnly EffectiveFrom, DateOnly? EffectiveTo, Ti
 [JsonSerializable(typeof(DateOnly))]
 [JsonSerializable(typeof(TimeOnly?))]
 [JsonSerializable(typeof(TimeSpan))]
+[JsonSerializable(typeof(JsonElement))]
+[JsonSerializable(typeof(DynamicReference))]
+[JsonSerializable(typeof(Dictionary<string, JsonElement>))]
+[JsonSerializable(typeof(List<JsonElement>))]
+[JsonSerializable(typeof(StjTagged))]
+[JsonSerializable(typeof(Preferences))]
 public sealed partial class ReferenceContext : JsonSerializerContext
 {
 }

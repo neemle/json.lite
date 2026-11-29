@@ -24,7 +24,7 @@ app.MapPost("/notes", async (HttpRequest request) =>
     {
         return Json.Result(new Problem("invalid JSON body: " + e.Message), StatusCodes.Status400BadRequest);
     }
-    var note = new Note(Guid.NewGuid(), input.Title, input.Priority, input.Tags, DateTimeOffset.UtcNow) { Extra = input.Extra, Due = input.Due };
+    var note = new Note(Guid.NewGuid(), input.Title, input.Priority, input.Tags, DateTimeOffset.UtcNow) { Extra = input.Extra, Due = input.Due, Fields = input.Fields, Owner = "server" };
     notes[note.Id] = note;
     return Json.Result(note, StatusCodes.Status201Created);
 });
@@ -48,7 +48,10 @@ return ok ? 0 : 1;
 
 static int RunConsole()
 {
-    var note = new Note(Guid.Empty, "console", Priority.High, new[] { "a" }, DateTimeOffset.UnixEpoch);
+    var note = new Note(Guid.Empty, "console", Priority.High, new[] { "a" }, DateTimeOffset.UnixEpoch)
+    {
+        Fields = new() { ["estimate"] = JsonLiteValue.NumberFromText("2.50"), ["labels"] = JsonLiteValue.Array("ui", "bug") },
+    };
     var json = JsonCodec<Note>.Serialize(note);
     System.Console.WriteLine(json);
     System.Console.WriteLine(JsonCodec<Note>.Serialize(JsonCodec<Note>.Deserialize(json)) == json ? "round trip ok" : "round trip FAILED");
