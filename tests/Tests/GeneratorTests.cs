@@ -57,7 +57,7 @@ public sealed partial class GeneratorTests
         var aot = Run(SupportedSource, ("PublishAot", "true"), ("IsAotCompatible", "true")).Text;
         Assert.Equal(plain, aot);
         Assert.Equal(plain, Run(SupportedSource).Text);
-        Assert.Contains("ModuleInitializer", plain);
+        CodeText.Contains("ModuleInitializer", plain);
     }
 
     [Fact]
@@ -80,9 +80,9 @@ public sealed partial class GeneratorTests
         var off = Run(source);
         Assert.Equal("", off.Text);
         var on = Run(source, ("JsonLiteRootAttributes", "App.StoredAsJsonAttribute"));
-        Assert.Contains("JsonCodec<global::App.Settings>.Register", on.Text);
-        Assert.Contains("JsonCodec<global::App.Marked>.Register", on.Text);
-        Assert.DoesNotContain("JsonCodec<global::App.Entity>", on.Text);
+        CodeText.Contains("JsonCodec<global::App.Settings>.Register", on.Text);
+        CodeText.Contains("JsonCodec<global::App.Marked>.Register", on.Text);
+        CodeText.DoesNotContain("JsonCodec<global::App.Entity>", on.Text);
     }
 
     [Fact]
@@ -110,14 +110,14 @@ public sealed partial class GeneratorTests
             """;
         var run = Run(source, "Fixture.Assembly", MetadataReference.CreateFromImage(image.ToArray()), ("JsonLiteRootAttributes", " Other.Missing ; Storage.JsonColumnAttribute "));
         Assert.Empty(run.Diagnostics);
-        Assert.Contains("JsonCodec<global::App.Settings>.Register", run.Text);
-        Assert.Contains("JsonCodec<global::App.Nested.Item>.Register", run.Text);
-        Assert.Contains("JsonCodec<global::System.Collections.Generic.Dictionary<string, global::Neemle.JsonLite.JsonLiteValue>>.Register", run.Text);
-        Assert.Contains("JsonCodec<global::System.Collections.Generic.List<global::App.Nested.Item>>.Register", run.Text);
-        Assert.Contains("JsonCodec<global::Neemle.JsonLite.JsonLiteValue>.Register", run.Text);
-        Assert.Contains("global::Neemle.JsonLite.JsonLiteRead.Dynamic(ref r, o)", run.Text);
-        Assert.DoesNotContain("JsonCodec<global::App.Entity>", run.Text);
-        Assert.DoesNotContain("JsonCodec<global::App.Row>", run.Text);
+        CodeText.Contains("JsonCodec<global::App.Settings>.Register", run.Text);
+        CodeText.Contains("JsonCodec<global::App.Nested.Item>.Register", run.Text);
+        CodeText.Contains("JsonCodec<global::System.Collections.Generic.Dictionary<string, global::Neemle.JsonLite.JsonLiteValue>>.Register", run.Text);
+        CodeText.Contains("JsonCodec<global::System.Collections.Generic.List<global::App.Nested.Item>>.Register", run.Text);
+        CodeText.Contains("JsonCodec<global::Neemle.JsonLite.JsonLiteValue>.Register", run.Text);
+        CodeText.Contains("global::Neemle.JsonLite.JsonLiteRead.Dynamic(ref r, o)", run.Text);
+        CodeText.DoesNotContain("JsonCodec<global::App.Entity>", run.Text);
+        CodeText.DoesNotContain("JsonCodec<global::App.Row>", run.Text);
         var problems = run.Output.GetDiagnostics().Where(d => d.Severity >= DiagnosticSeverity.Warning).ToList();
         Assert.True(problems.Count == 0, string.Join("\n", problems));
     }
@@ -140,12 +140,12 @@ public sealed partial class GeneratorTests
             """;
         var run = Run(source, ("JsonLiteNameAttributes", "App.WireNameAttribute"));
         Assert.Empty(run.Diagnostics);
-        Assert.Contains("WritePropertyName(\"lite\")", run.Text);
-        Assert.Contains("WritePropertyName(\"stj\")", run.Text);
-        Assert.Contains("WritePropertyName(\"wire2\")", run.Text);
-        Assert.Contains("EqualityComparer<int>.Default.Equals(v.D, default(int))", run.Text);
-        Assert.DoesNotContain("WritePropertyName(\"wire\")", run.Text);
-        Assert.DoesNotContain("WritePropertyName(\"e\")", run.Text);
+        CodeText.Contains("WritePropertyName(\"lite\")", run.Text);
+        CodeText.Contains("WritePropertyName(\"stj\")", run.Text);
+        CodeText.Contains("WritePropertyName(\"wire2\")", run.Text);
+        CodeText.Contains("EqualityComparer<int>.Default.Equals(v.D, default(int))", run.Text);
+        CodeText.DoesNotContain("WritePropertyName(\"wire\")", run.Text);
+        CodeText.DoesNotContain("WritePropertyName(\"e\")", run.Text);
     }
 
     [Fact]
@@ -161,11 +161,11 @@ public sealed partial class GeneratorTests
             """;
         var run = Run(source);
         Assert.Empty(run.Diagnostics);
-        Assert.Contains("JsonCodec<global::App.Receipt>.Register", run.Text);
-        Assert.Contains("JsonCodec<global::System.Collections.Generic.List<global::App.Line>>.Register", run.Text);
-        Assert.Contains("JsonCodec<global::App.State>.Register", run.Text);
-        Assert.DoesNotContain("JsonCodec<global::App.Boundary>", run.Text);
-        Assert.DoesNotContain("JsonCodec<global::App.Unmarked>", run.Text);
+        CodeText.Contains("JsonCodec<global::App.Receipt>.Register", run.Text);
+        CodeText.Contains("JsonCodec<global::System.Collections.Generic.List<global::App.Line>>.Register", run.Text);
+        CodeText.Contains("JsonCodec<global::App.State>.Register", run.Text);
+        CodeText.DoesNotContain("JsonCodec<global::App.Boundary>", run.Text);
+        CodeText.DoesNotContain("JsonCodec<global::App.Unmarked>", run.Text);
         Assert.Empty(run.Output.GetDiagnostics().Where(d => d.Severity >= DiagnosticSeverity.Warning));
     }
 
@@ -188,7 +188,7 @@ public sealed partial class GeneratorTests
             """;
         var run = Run(source);
         Assert.Contains(run.Diagnostics, d => d.Id == "JSONLITE001" && d.GetMessage().Contains("IClock"));
-        Assert.DoesNotContain("global::Clock", run.Text);
+        CodeText.DoesNotContain("global::Clock", run.Text);
     }
 
     [Fact]
@@ -199,10 +199,10 @@ public sealed partial class GeneratorTests
             namespace Shared { public sealed class Item { public int A { get; set; } } }
             """;
         var first = Run("[assembly: System.Runtime.CompilerServices.InternalsVisibleTo(\"Second.Lib\")]\n" + source, "First.Lib");
-        Assert.Contains("namespace Neemle.JsonLite.Generated.First_Lib", first.Text);
+        CodeText.Contains("namespace Neemle.JsonLite.Generated.First_Lib", first.Text);
         Assert.Empty(first.Output.GetDiagnostics().Where(d => d.Severity >= DiagnosticSeverity.Warning));
         var second = Run(source.Replace("Shared", "Other"), "Second.Lib", first.Output.ToMetadataReference());
-        Assert.Contains("namespace Neemle.JsonLite.Generated.Second_Lib", second.Text);
+        CodeText.Contains("namespace Neemle.JsonLite.Generated.Second_Lib", second.Text);
         var problems = second.Output.GetDiagnostics().Where(d => d.Severity >= DiagnosticSeverity.Warning).ToList();
         Assert.True(problems.Count == 0, string.Join("\n", problems));
     }
@@ -242,8 +242,8 @@ public sealed partial class GeneratorTests
     public void Enum_style_string_writes_names()
     {
         var run = Run(SupportedSource, ("JsonLiteEnumStyle", "String"));
-        Assert.Contains("WriteStringValue(\"Up\")", run.Text);
-        Assert.DoesNotContain("WriteStringValue(\"Up\")", Run(SupportedSource).Text);
+        CodeText.Contains("WriteStringValue(\"Up\")", run.Text);
+        CodeText.DoesNotContain("WriteStringValue(\"Up\")", Run(SupportedSource).Text);
     }
 
     private const string SupportedSource = """

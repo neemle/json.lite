@@ -71,7 +71,7 @@ error (JSONLITE001 to JSONLITE008), never a guess. See the [quickstart](docs/qui
 
 Another source generator can embed the emitter and emit the codecs of its own roots, with its own adapters, so one
 assembly is served by exactly one emitter (`JsonLiteEmbedded=true` stands the standalone generator down). The contract
-is versioned (`JsonLiteEmitter.ContractVersion`, now 3): see [emitter API](docs/emitter-api.md).
+is versioned (`JsonLiteEmitter.ContractVersion`, now 4): see [emitter API](docs/emitter-api.md).
 
 ## Build properties
 

@@ -44,13 +44,13 @@ public sealed class EmitterContractTests
         Assert.Contains("global::Host.Order", plan.RegisteredTypes);
         Assert.Equal(plan, JsonLiteEmitter.Plan(compilation, new ITypeSymbol[] { compilation.GetTypeByMetadataName("Host.Order")! }, options));
         var text = JsonLiteEmitter.Render(plan, "Embedder.Generated", "HostCodecs");
-        Assert.Contains("static class HostCodecs", text);
-        Assert.Contains("global::Host.Adapters.ReadMaybe<string>", text);
-        Assert.Contains("EqualityComparer<global::Host.Maybe<string>>.Default.Equals(v.Memo, default(global::Host.Maybe<string>))", text);
+        CodeText.Contains("static class HostCodecs", text);
+        CodeText.Contains("global::Host.Adapters.ReadMaybe<string>", text);
+        CodeText.Contains("EqualityComparer<global::Host.Maybe<string>>.Default.Equals(v.Memo, default(global::Host.Maybe<string>))", text);
         var output = compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(text));
         var problems = output.GetDiagnostics().Where(d => d.Severity >= DiagnosticSeverity.Warning).ToList();
         Assert.True(problems.Count == 0, string.Join("\n", problems) + "\n" + text);
-        Assert.Equal(3, JsonLiteEmitter.ContractVersion);
+        Assert.Equal(4, JsonLiteEmitter.ContractVersion);
         Assert.Equal("Neemle.JsonLite.Generated.Embedder_Host", JsonLiteEmitter.DefaultNamespace(compilation));
     }
 

@@ -99,9 +99,9 @@ public sealed partial class GeneratorTests
         Assert.True(problems.Count == 0, string.Join("\n", problems) + "\n" + run.Text);
         foreach (var reader in new[] { "Byte", "SByte", "Int16", "UInt16", "Int32", "UInt32", "Int64", "UInt64", "Single", "Double",
                      "Decimal", "Char", "Boolean", "Guid", "DateTime", "DateTimeOffset", "DateOnly", "TimeOnly", "TimeSpan", "Element", "Dynamic" })
-            Assert.Contains("JsonLiteRead." + reader + "(ref r", run.Text);
-        Assert.Contains("JsonLiteRead.UInt64(ref r, global::Neemle.JsonLite.JsonLiteReadOptions.Default)", run.Text);
-        Assert.Contains("WriteStringValue(\"A\")", run.Text);
+            CodeText.Contains("JsonLiteRead." + reader + "(ref r", run.Text);
+        CodeText.Contains("JsonLiteRead.UInt64(ref r, global::Neemle.JsonLite.JsonLiteReadOptions.Default)", run.Text);
+        CodeText.Contains("WriteStringValue(\"A\")", run.Text);
     }
 
     [Fact]
@@ -160,8 +160,8 @@ public sealed partial class GeneratorTests
         Assert.True(problems.Count == 0, string.Join("\n", problems) + "\n" + run.Text);
         foreach (var literal in new[] { "(char)('x')", "(float)(1.5F)", "(double)(2.5D)", "(decimal)(3.5M)", "(int)(5)",
                      "(global::App.Level)(1)", "\"t\"", "(long)(7)", "default!", "(int)(3)" })
-            Assert.Contains(literal, run.Text);
-        Assert.Contains("new global::App.StjMarked(m0)", run.Text);
+            CodeText.Contains(literal, run.Text);
+        CodeText.Contains("new global::App.StjMarked(m0)", run.Text);
     }
 
     [Fact]
@@ -174,7 +174,7 @@ public sealed partial class GeneratorTests
         Assert.True(library.Emit(image).Success);
         var run = Run("[assembly: Neemle.JsonLite.JsonLiteRoot(typeof(Lib.Point))]", "Fixture.Assembly", MetadataReference.CreateFromImage(image.ToArray()));
         Assert.Empty(run.Diagnostics);
-        Assert.Contains("new global::Lib.Point()", run.Text);
+        CodeText.Contains("new global::Lib.Point()", run.Text);
         Assert.Empty(run.Output.GetDiagnostics().Where(d => d.Severity >= DiagnosticSeverity.Warning));
     }
 
@@ -193,7 +193,7 @@ public sealed partial class GeneratorTests
             """;
         var run = Run(source);
         Assert.Empty(run.Diagnostics);
-        Assert.Contains("new global::Odd(m0)", run.Text);
+        CodeText.Contains("new global::Odd(m0)", run.Text);
     }
 
     [Theory]
@@ -242,14 +242,14 @@ public sealed partial class GeneratorTests
         Assert.Empty(run.Diagnostics);
         var problems = run.Output.GetDiagnostics().Where(d => d.Severity >= DiagnosticSeverity.Warning).ToList();
         Assert.True(problems.Count == 0, string.Join("\n", problems) + "\n" + run.Text);
-        Assert.Contains("JsonLiteRead.Unmapped(ref r, \"App.Strict\")", run.Text);
-        Assert.Contains("JsonLiteRead.Unmapped(ref r, \"App.StjStrict\")", run.Text);
-        Assert.DoesNotContain("JsonLiteRead.Unmapped(ref r, \"App.StjLoose\")", run.Text);
-        Assert.Contains("MissingRequired(\"App.Loose\", \"need2\")", run.Text);
-        Assert.Contains("if (v.Maybe != null)", run.Text);
-        Assert.Contains("WritePropertyName(\"plain\")", run.Text);
-        Assert.Contains("WritePropertyName(\"kept\")", run.Text);
-        Assert.DoesNotContain("WritePropertyName(\"gone\")", run.Text);
+        CodeText.Contains("JsonLiteRead.Unmapped(ref r, \"App.Strict\")", run.Text);
+        CodeText.Contains("JsonLiteRead.Unmapped(ref r, \"App.StjStrict\")", run.Text);
+        CodeText.DoesNotContain("JsonLiteRead.Unmapped(ref r, \"App.StjLoose\")", run.Text);
+        CodeText.Contains("MissingRequired(\"App.Loose\", \"need2\")", run.Text);
+        CodeText.Contains("if (v.Maybe != null)", run.Text);
+        CodeText.Contains("WritePropertyName(\"plain\")", run.Text);
+        CodeText.Contains("WritePropertyName(\"kept\")", run.Text);
+        CodeText.DoesNotContain("WritePropertyName(\"gone\")", run.Text);
     }
 
     [Fact]
@@ -304,9 +304,9 @@ public sealed partial class GeneratorTests
             """;
         var run = Run(source, ("JsonLiteStringEnumAttributes", "App.MarkerAttribute"), ("JsonLiteNaming", "asdeclared"));
         Assert.Empty(run.Diagnostics);
-        Assert.Contains("WriteStringValue(\"warm\")", run.Text);
-        Assert.Contains("WritePropertyName(\"Tone\")", run.Text);
-        Assert.DoesNotContain("Alias", run.Text);
+        CodeText.Contains("WriteStringValue(\"warm\")", run.Text);
+        CodeText.Contains("WritePropertyName(\"Tone\")", run.Text);
+        CodeText.DoesNotContain("Alias", run.Text);
     }
 
     [Theory]
@@ -426,7 +426,7 @@ public sealed partial class GeneratorTests
         Assert.Equal("JSONLITE001", Assert.Single(plan.Diagnostics).Id);
         var text = JsonLiteEmitter.Render(plan, "Gen");
         Assert.True(text.Contains("App.Adapters.WriteWrap<int>(w, v, W_int_") && text.Contains("App.Adapters.ReadMoney(ref r, o)"), text);
-        Assert.DoesNotContain("WriteStringValue", text);
+        CodeText.DoesNotContain("WriteStringValue", text);
         var built = compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Preview)));
         var problems = built.GetDiagnostics().Where(d => d.Severity >= DiagnosticSeverity.Warning).ToList();
         Assert.True(problems.Count == 0, string.Join("\n", problems) + "\n" + text);
