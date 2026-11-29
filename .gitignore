@@ -4,3 +4,9 @@ gen/
 TestResults/
 artifacts/*
 !artifacts/.gitkeep
+
+# LeaseVibe pointer, host-local pin, and all Claude settings and hooks (never committed)
+AGENTS.md
+.leasevibe.yaml
+.codexoflaws.yaml
+.claude/
