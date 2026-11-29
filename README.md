@@ -33,7 +33,7 @@ var back = JsonCodec<Order>.Deserialize(json);
 ## Install
 
 ```xml
-<PackageReference Include="Neemle.JsonLite" Version="0.1.0-pre.5" />
+<PackageReference Include="Neemle.JsonLite" Version="0.1.0-pre.6" />
 ```
 
 The package carries the generator and the emitter as analyzers, the runtime as `lib/net10.0`, and `buildTransitive`
