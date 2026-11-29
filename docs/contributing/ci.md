@@ -2,7 +2,7 @@
 
 # Continuous integration
 
-[ci](../../.github/workflows/ci.yml) runs on every push and pull request to `main` and on every release.
+[ci](../../.github/workflows/ci.yml) runs on every push and pull request to `main` and on pushes of `v*` tags.
 
 ```mermaid
 flowchart LR
@@ -26,11 +26,11 @@ flowchart LR
 
 | Job | Runs on | Does |
 |---|---|---|
-| 1 build and test | push, PR, release | Resolves the version, restores from the lock files, builds with every warning an error, runs the tests and the [coverage gate](coverage-gate.md). Reports are uploaded even on failure. |
-| 2 NativeAOT smoke | push, PR, release | Publishes `tests/AotSmoke` with NativeAOT for linux-x64 and runs the binary. |
-| 3 package and demo | push, PR, release | Packs, runs `PackCheck`, runs the demo against the package, uploads the `.nupkg`. |
-| 4 publish to NuGet 🟨 | release only | Pushes the package job 3 built. See [Releasing](releasing.md). |
-| 5 prune old runs ⬜ | push to `main`, release | Keeps the newest 20 runs (`KEEP_RUNS`), deletes older ones. |
+| 1 build and test | main push, PR, tag push | Resolves the version, restores from the lock files, builds with every warning an error, runs the tests and the [coverage gate](coverage-gate.md). Reports are uploaded even on failure. |
+| 2 NativeAOT smoke | main push, PR, tag push | Publishes `tests/AotSmoke` with NativeAOT for linux-x64 and runs the binary. |
+| 3 package and demo | main push, PR, tag push | Packs, runs `PackCheck`, runs the demo against the package, uploads the `.nupkg`. |
+| 4 publish to NuGet 🟨 | tag push only | Pushes the package job 3 built. See [Releasing](releasing.md). |
+| 5 prune old runs ⬜ | push to `main`, tag push | Keeps the newest 20 runs (`KEEP_RUNS`), deletes older ones. |
 
 > [!NOTE]
 > Every action is pinned to a commit SHA, with its version in a comment.

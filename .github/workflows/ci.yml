@@ -3,10 +3,9 @@ name: ci
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
     branches: [main]
-  release:
-    types: [published]
 
 permissions:
   contents: read
@@ -18,6 +17,7 @@ env:
 jobs:
   test:
     name: 1 build and test
+    if: github.event.deleted != true
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -43,10 +43,11 @@ jobs:
         # which is never published. A release must tag a commit contained in main. The package job packs this version.
         env:
           EVENT_NAME: ${{ github.event_name }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          RELEASE_TAG: ${{ github.ref_name }}
         shell: bash
         run: |
-          if [ "$EVENT_NAME" = release ]; then
+          if [ "$EVENT_NAME" = push ] && [ "$REF_TYPE" = tag ]; then
             if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
               printf 'Release tag %s must be v<major>.<minor>.<patch>, optionally with a -prerelease suffix.\n' "$RELEASE_TAG" >&2
               exit 1
@@ -100,6 +101,8 @@ jobs:
 
   aot:
     name: 2 NativeAOT smoke
+    env:
+      PACKAGE_VERSION: ${{ needs.test.outputs.version }}
     needs: test
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -115,7 +118,7 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Publish the smoke console with NativeAOT, every warning an error
-        run: dotnet publish tests/AotSmoke/AotSmoke.csproj -c Release -r linux-x64 -warnaserror -o aot-out
+        run: dotnet publish tests/AotSmoke/AotSmoke.csproj -c Release -r linux-x64 -warnaserror -o aot-out -p:Version="$PACKAGE_VERSION"
 
       - name: Run the native binary
         shell: bash
@@ -154,7 +157,7 @@ jobs:
       - name: Run the demo against itself on loopback and require its last line to be "demo ok"
         shell: bash
         run: |
-          dotnet run --project demo -c Release -p:JsonLitePackageVersion="$PACKAGE_VERSION" -- --check | tee demo.log
+          dotnet run --project demo -c Release -p:Version="$PACKAGE_VERSION" -p:JsonLitePackageVersion="$PACKAGE_VERSION" -- --check | tee demo.log
           test "$(tail -n 1 demo.log)" = "demo ok"
 
       # The exact package checked above is the one a release publishes: the publish job never rebuilds it.
@@ -167,7 +170,7 @@ jobs:
 
   publish:
     name: 4 publish to NuGet
-    if: github.event_name == 'release'
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.event.deleted != true
     needs: [test, aot, package]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -196,7 +199,7 @@ jobs:
       - name: Publish the checked package to NuGet
         env:
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          PACKAGE_VERSION: ${{ needs.test.outputs.version }}
           PACKAGE_DIRECTORY: ${{ runner.temp }}/jsonlite-release
         shell: bash
         run: |
@@ -204,17 +207,17 @@ jobs:
             printf 'NuGet Trusted Publishing did not return a temporary API key.\n' >&2
             exit 1
           fi
-          package="$PACKAGE_DIRECTORY/Neemle.JsonLite.${RELEASE_TAG#v}.nupkg"
+          package="$PACKAGE_DIRECTORY/Neemle.JsonLite.$PACKAGE_VERSION.nupkg"
           test -f "$package"
           dotnet nuget push "$package" --api-key "$NUGET_API_KEY" \
             --source https://api.nuget.org/v3/index.json --skip-duplicate
 
   prune-runs:
     # Runs last, whatever the other jobs concluded: keeps the newest KEEP_RUNS workflow runs of the repository and
-    # deletes the older ones. Only pushes to main and releases prune; pull requests never do. A run that has not
+    # deletes the older ones. Only pushes to main and release tags prune; pull requests never do. A run that has not
     # completed is skipped, since GitHub cannot delete it.
     name: 5 prune old runs
-    if: ${{ always() && github.event_name != 'pull_request' }}
+    if: ${{ always() && github.event_name == 'push' && github.event.deleted != true }}
     needs: [test, aot, package, publish]
     runs-on: ubuntu-24.04
     timeout-minutes: 10

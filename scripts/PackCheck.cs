@@ -8,6 +8,8 @@
 // Exit code 0 when every check passed, 1 when one failed, 2 when the check could not run.
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Xml.Linq;
 
 var root = FindRoot();
@@ -62,6 +64,8 @@ static class Package
         {
             var entries = zip.Entries.Select(e => e.FullName.Replace('\\', '/')).ToHashSet(StringComparer.Ordinal);
             foreach (var entry in Required) Check(failures, "ENTRY", entries.Contains(entry), entry + " is in the package");
+            foreach (var entry in zip.Entries.Where(e => e.FullName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)))
+                AssemblyVersions(entry, version, failures);
             foreach (var entry in entries.Where(e => e.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)))
                 Check(failures, "NO_FOREIGN_ASSEMBLY", Path.GetFileName(entry).StartsWith(Id + ".", StringComparison.Ordinal),
                     entry + " is one of the package's own assemblies");
@@ -96,6 +100,40 @@ static class Package
         foreach (var failure in failures) Console.WriteLine(failure);
         Console.WriteLine(failures.Count == 0 ? "pack check ok" : $"pack check FAILED ({failures.Count})");
         return failures.Count == 0 ? 0 : 1;
+    }
+
+    static void AssemblyVersions(ZipArchiveEntry entry, string version, List<string> failures)
+    {
+        using var content = new MemoryStream();
+        using (var source = entry.Open()) source.CopyTo(content);
+        content.Position = 0;
+        using var pe = new PEReader(content);
+        var metadata = pe.GetMetadataReader();
+        var assembly = metadata.GetAssemblyDefinition();
+        var expected = Version.Parse(version.Split('-')[0]);
+        expected = new Version(expected.Major, expected.Minor, expected.Build, 0);
+        Check(failures, "ASSEMBLY_VERSION", assembly.Version == expected,
+            $"{entry.FullName} assembly version {assembly.Version}, expected {expected}");
+        var attributes = new Dictionary<string, string>();
+        foreach (var handle in assembly.GetCustomAttributes())
+        {
+            var attribute = metadata.GetCustomAttribute(handle);
+            if (attribute.Constructor.Kind != HandleKind.MemberReference) continue;
+            var constructor = metadata.GetMemberReference((MemberReferenceHandle)attribute.Constructor);
+            if (constructor.Parent.Kind != HandleKind.TypeReference) continue;
+            var type = metadata.GetTypeReference((TypeReferenceHandle)constructor.Parent);
+            if (metadata.GetString(type.Namespace) != "System.Reflection") continue;
+            var name = metadata.GetString(type.Name);
+            if (name is not ("AssemblyInformationalVersionAttribute" or "AssemblyFileVersionAttribute")) continue;
+            var value = metadata.GetBlobReader(attribute.Value);
+            if (value.ReadUInt16() == 1) attributes[name] = value.ReadSerializedString() ?? "";
+        }
+        foreach (var (name, wanted) in new[] { ("AssemblyInformationalVersionAttribute", version), ("AssemblyFileVersionAttribute", expected.ToString()) })
+        {
+            attributes.TryGetValue(name, out var actual);
+            Check(failures, "ASSEMBLY_METADATA", actual == wanted,
+                $"{entry.FullName} {name} {actual}, expected {wanted}");
+        }
     }
 
     static void Consumer(string root, string artifacts, string version, List<string> failures)

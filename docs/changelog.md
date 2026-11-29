@@ -2,7 +2,9 @@
 
 # Changelog
 
-## Unreleased
+## 0.1.0
+
+- Pushing a `v*` tag publishes to NuGet after all CI gates pass. The tag supplies the package and assembly versions.
 
 - The package icon is rendered at pack time from `src/PackageAssets/icon.svg` by an MSBuild target in a pinned
   Alpine image (packing needs Docker); `scripts/render-icon.sh` and the committed `icon.png` are gone. The rendered

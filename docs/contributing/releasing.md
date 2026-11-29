@@ -6,18 +6,19 @@
 sequenceDiagram
     actor You
     participant Main as main
-    participant GH as GitHub release
+    participant GH as GitHub
     participant CI
     participant NuGet
     You->>Main: push changelog entry
-    You->>GH: publish release, tag v0.1.0
-    GH->>CI: release event
+    You->>GH: push tag v0.1.0
+    GH->>CI: tag push event
     CI->>CI: tag → version 0.1.0
     CI->>CI: build · test · AOT · pack · demo
     CI->>NuGet: push 0.1.0 (Trusted Publishing)
 ```
 
-No file in the repository holds the version: it comes from the tag.
+The release version comes from the tag. CI passes it to MSBuild as `Version` for the solution, package, NativeAOT
+smoke and demo builds. The package check verifies the NuGet version and the versions embedded in its assemblies.
 
 | Tag | Version |
 |---|---|
@@ -34,6 +35,13 @@ No file in the repository holds the version: it comes from the tag.
 
 - Move the changelog's *Unreleased* entries under a heading for the new version.
 - Check that `main` is green.
+
+```sh
+git tag -a v0.1.0 -m 'Release 0.1.0'
+git push origin refs/tags/v0.1.0
+```
+
+Pushing the tag starts publication; creating a GitHub Release is optional and does not start another run.
 
 ## Publication
 
