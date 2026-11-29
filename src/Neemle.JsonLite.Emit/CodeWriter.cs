@@ -16,7 +16,7 @@ internal sealed class CodeWriter
 
     private readonly Dictionary<string, TypeShape> byId;
 
-    private CodeWriter(JsonLitePlan plan) => byId = plan.Types.ToDictionary(t => t.Id, StringComparer.Ordinal);
+    internal CodeWriter(JsonLitePlan plan) => byId = plan.Types.ToDictionary(t => t.Id, StringComparer.Ordinal);
 
     internal static CsTypeDeclaration Class(JsonLitePlan plan, string className)
     {
@@ -56,7 +56,7 @@ internal sealed class CodeWriter
         return type.Build();
     }
 
-    private CsStatement[] Write(TypeShape shape) => shape.Kind switch
+    internal CsStatement[] Write(TypeShape shape) => shape.Kind switch
     {
         ShapeKind.Primitive => new[] { WritePrimitive(shape.Primitive, Cs.Id("v")) },
         ShapeKind.Nullable => new[]
@@ -89,7 +89,7 @@ internal sealed class CodeWriter
         _ => throw new InvalidOperationException(shape.Kind.ToString()),
     };
 
-    private CsStatement[] Read(TypeShape shape) => shape.Kind switch
+    internal CsStatement[] Read(TypeShape shape) => shape.Kind switch
     {
         ShapeKind.Primitive => new[] { Cs.Return(ReadPrimitive(shape)) },
         ShapeKind.Nullable => new[]

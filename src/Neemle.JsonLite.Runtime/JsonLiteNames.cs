@@ -26,7 +26,7 @@ public sealed class JsonLiteNames
     {
         if (reader.ValueIsEscaped) JsonLiteRead.Text(ref reader);
         for (var i = 0; i < utf8.Length; i++)
-            if (Same(ref reader, utf8[i])) return i;
+            if (reader.ValueTextEquals(utf8[i])) return i;
         if (!options.PropertyNameCaseInsensitive) return -1;
         string name;
         try
@@ -40,17 +40,5 @@ public sealed class JsonLiteNames
         for (var i = 0; i < text.Length; i++)
             if (string.Equals(name, text[i], StringComparison.OrdinalIgnoreCase)) return i;
         return -1;
-    }
-
-    private static bool Same(ref System.Text.Json.Utf8JsonReader reader, byte[] name)
-    {
-        try
-        {
-            return reader.ValueTextEquals(name);
-        }
-        catch (InvalidOperationException)
-        {
-            return false;
-        }
     }
 }

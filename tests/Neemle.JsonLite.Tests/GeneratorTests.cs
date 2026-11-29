@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Neemle.JsonLite.Tests;
 
-public sealed class GeneratorTests
+public sealed partial class GeneratorTests
 {
     private static readonly ImmutableArray<MetadataReference> References = LoadReferences();
 

@@ -1,8 +1,11 @@
 <Project>
 
   <!-- The demo restores the package from artifacts/ (see nuget.config at the repository root) into its own package
-       folder, so a fresh pack is always the one the demo builds against (Directory.Build.targets clears it). -->
+       folder, so a fresh pack is always the one the demo builds against (Directory.Build.targets clears it).
+       JsonLitePackageVersion is the version of that pack: the 0.0.0-dev placeholder of a local pack, or the version CI
+       packed (-p:JsonLitePackageVersion). -->
   <PropertyGroup>
+    <JsonLitePackageVersion Condition="'$(JsonLitePackageVersion)' == ''">0.0.0-dev</JsonLitePackageVersion>
     <RestorePackagesPath>$(MSBuildThisFileDirectory)../artifacts/.demo-packages</RestorePackagesPath>
   </PropertyGroup>
 

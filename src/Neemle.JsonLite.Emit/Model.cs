@@ -59,7 +59,6 @@ internal sealed record MemberShape(
     string JsonName,
     string TypeId,
     string TypeDisplay,
-    bool Readable,
     Assign Assign,
     bool Required,
     bool WriteOnlyWhenNotNull,

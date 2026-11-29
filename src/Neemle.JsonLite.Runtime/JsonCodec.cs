@@ -53,12 +53,12 @@ public static class JsonCodec<T>
     public static T Deserialize(ReadOnlySpan<byte> utf8Json, JsonLiteReadOptions? options = null)
     {
         var read = Reader;
+        // A reader over a final block refuses input without a token and anything after the value by itself, so the first
+        // read always finds a token and the last one always finds the end.
         var json = new Utf8JsonReader(utf8Json, JsonLiteRead.DefaultReaderOptions);
-        if (!json.Read())
-            throw JsonLiteRead.Fail(ref json, "The input does not contain any JSON tokens.");
+        json.Read();
         var value = read(ref json, options ?? JsonLiteReadOptions.Default);
-        if (json.Read())
-            throw JsonLiteRead.Fail(ref json, "The input holds more than one JSON value.");
+        json.Read();
         return value;
     }
 

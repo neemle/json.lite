@@ -2,19 +2,21 @@
 #:property EnableTrimAnalyzer=false
 #:property PublishAot=false
 // Checks the packed Neemle.JsonLite package and builds a throwaway consumer against it.
-//   dotnet run scripts/PackCheck.cs -- package <artifacts dir>
+//   dotnet run scripts/PackCheck.cs -- package <artifacts dir> [<version>]
+// <version> is the version the package was packed with (CI passes the one it resolved from the release tag); without it
+// the check expects the 0.0.0-dev placeholder of Directory.Build.props.
 // Exit code 0 when every check passed, 1 when one failed, 2 when the check could not run.
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Xml.Linq;
 
 var root = FindRoot();
-if (args.Length != 2 || args[0] != "package")
+if (args.Length is < 2 or > 3 || args[0] != "package")
 {
-    Console.Error.WriteLine("usage: PackCheck.cs package <artifacts>");
+    Console.Error.WriteLine("usage: PackCheck.cs package <artifacts> [<version>]");
     return 2;
 }
-return Package.Run(root, Path.GetFullPath(args[1]));
+return Package.Run(root, Path.GetFullPath(args[1]), args.Length == 3 ? args[2] : null);
 
 static string FindRoot()
 {
@@ -40,12 +42,12 @@ static class Package
         "icon.png",
     ];
 
-    public static int Run(string root, string artifacts)
+    public static int Run(string root, string artifacts, string? expectedVersion)
     {
         var failures = new List<string>();
         var props = XDocument.Load(Path.Combine(root, "Directory.Build.props"));
         string Prop(string name) => props.Descendants(name).Select(e => e.Value.Trim()).FirstOrDefault() ?? "";
-        var version = Prop("JsonLiteVersion");
+        var version = expectedVersion ?? Prop("Version");
         var composer = Prop("JsonLiteComposerVersion");
         var packages = Directory.Exists(artifacts) ? Directory.GetFiles(artifacts, Id + ".*.nupkg") : [];
         if (packages.Length != 1)
@@ -55,7 +57,7 @@ static class Package
         }
         var nupkg = packages[0];
         Check(failures, "FILE_NAME", Path.GetFileName(nupkg) == $"{Id}.{version}.nupkg",
-            $"{Path.GetFileName(nupkg)}, expected {Id}.{version}.nupkg (JsonLiteVersion)");
+            $"{Path.GetFileName(nupkg)}, expected {Id}.{version}.nupkg");
         using (var zip = ZipFile.OpenRead(nupkg))
         {
             var entries = zip.Entries.Select(e => e.FullName.Replace('\\', '/')).ToHashSet(StringComparer.Ordinal);

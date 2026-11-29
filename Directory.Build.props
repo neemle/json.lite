@@ -2,8 +2,9 @@
 
   <PropertyGroup>
     <JsonLiteRoot>$(MSBuildThisFileDirectory)</JsonLiteRoot>
-    <JsonLiteVersion>0.1.0-pre.6</JsonLiteVersion>
-    <Version>$(JsonLiteVersion)</Version>
+    <!-- Placeholder for local builds: CI sets the version from the release tag (-p:Version), see .github/workflows/ci.yml.
+         Other CI runs build 0.0.0-ci.<run number>, which is never published. -->
+    <Version>0.0.0-dev</Version>
     <JsonLiteComposerVersion>0.6.0</JsonLiteComposerVersion>
     <JsonLiteRoslynVersion>4.8.0</JsonLiteRoslynVersion>
     <InvariantGlobalization>true</InvariantGlobalization>
@@ -13,7 +14,9 @@
     <WarningsAsErrors>$(WarningsAsErrors);CS8785;IL2026;IL3050</WarningsAsErrors>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Deterministic>true</Deterministic>
-    <PathMap Condition="'$(Configuration)' == 'Release'">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)'))=/_/</PathMap>
+    <!-- JsonLiteCoverage=true (the CI test build) keeps the real source paths: coverlet cannot find a source behind /_/
+         and then reports nothing. The package build keeps the mapped paths. -->
+    <PathMap Condition="'$(Configuration)' == 'Release' And '$(JsonLiteCoverage)' != 'true'">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)'))=/_/</PathMap>
     <JsonLiteOnCi Condition="'$(GITHUB_ACTIONS)' == 'true' Or '$(CI)' == 'true'">true</JsonLiteOnCi>
     <ContinuousIntegrationBuild Condition="'$(JsonLiteOnCi)' == 'true'">true</ContinuousIntegrationBuild>
     <RepositoryUrl>https://github.com/neemle/json.lite</RepositoryUrl>

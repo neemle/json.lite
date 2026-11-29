@@ -174,7 +174,9 @@ internal sealed class Planner
             return Unsupported(type, site, via, "an interface is not expanded; use a concrete type or an adapter");
         if (type.TypeKind == TypeKind.Delegate)
             return Unsupported(type, site, via, "a delegate is not data");
-        if (type.TypeKind is TypeKind.Pointer or TypeKind.FunctionPointer or TypeKind.Dynamic or TypeKind.TypeParameter or TypeKind.Error)
+        // Enums, arrays, interfaces and delegates are settled above; what is left besides a class or a struct (a pointer,
+        // a function pointer, dynamic, an unresolved type) has no shape.
+        if (type.TypeKind is not (TypeKind.Class or TypeKind.Struct))
             return Unsupported(type, site, via, "the type has no JSON shape");
         if (type.IsAbstract)
             return Unsupported(type, site, via, "an abstract type is not expanded; use a concrete type or an adapter");
@@ -184,9 +186,7 @@ internal sealed class Planner
             return Unsupported(type, site, via, "the type has no JSON shape");
         if (IsFramework(type))
             return Unsupported(type, site, via, "a framework type is not expanded into its properties; use a supported type or an adapter");
-        if (type.TypeKind is TypeKind.Class or TypeKind.Struct && type is INamedTypeSymbol obj)
-            return ObjectShape(obj, id, display, site);
-        return Unsupported(type, site, via, "the type has no JSON shape");
+        return ObjectShape((INamedTypeSymbol)type, id, display, site);
     }
 
     private TypeShape? ObjectShape(INamedTypeSymbol type, string id, string display, Location? site)
@@ -228,7 +228,7 @@ internal sealed class Planner
                 var assign = !setter ? Assign.None : property.SetMethod!.IsInitOnly ? Assign.Init : Assign.Setter;
                 var whenNotNull = ignore == IgnoreKind.WhenWritingNull && CanBeNull(property.Type);
                 members.Add(new MemberShape(property.Name, JsonName(property, attributes), typeId, Display(Strip(property.Type)),
-                    true, assign, property.IsRequired || attributes.Any(a => Is(a, JsonLiteRequired) || Is(a, JsonRequiredAttribute)), whenNotNull,
+                    assign, property.IsRequired || attributes.Any(a => Is(a, JsonLiteRequired) || Is(a, JsonRequiredAttribute)), whenNotNull,
                     property.IsRequired, ignore == IgnoreKind.WhenWritingDefault));
                 symbols.Add(property);
                 entries.Add((members[members.Count - 1].JsonName, members.Count - 1));
@@ -259,8 +259,9 @@ internal sealed class Planner
         else
         {
             var visible = constructors.Where(c => c.DeclaredAccessibility == Accessibility.Public && !IsCopyConstructor(type, c)).ToList();
+            // A struct always has a public parameterless constructor (an implicit one when it declares none), except in code
+            // C# refuses; then it is read like a class.
             chosen = visible.FirstOrDefault(c => c.Parameters.Length == 0);
-            if (chosen is null && type.TypeKind == TypeKind.Struct) return true;
             if (chosen is null)
             {
                 if (visible.Count != 1)
@@ -314,8 +315,7 @@ internal sealed class Planner
             float f => f.ToString("R", CultureInfo.InvariantCulture) + "F",
             double d => d.ToString("R", CultureInfo.InvariantCulture) + "D",
             decimal m => m.ToString(CultureInfo.InvariantCulture) + "M",
-            IFormattable n => n.ToString(null, CultureInfo.InvariantCulture),
-            _ => "default",
+            _ => ((IFormattable)value).ToString(null, CultureInfo.InvariantCulture),
         };
         var target = type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } n2
             ? n2.TypeArguments[0] : type;
@@ -375,9 +375,7 @@ internal sealed class Planner
                 && attribute.ConstructorArguments[0].Kind == TypedConstantKind.Enum)
                 condition = attribute.ConstructorArguments[0];
             if (condition.IsNull || condition.Value is null) return IgnoreKind.Always;
-            var text = condition.Type is INamedTypeSymbol enumType
-                ? enumType.GetMembers().OfType<IFieldSymbol>().FirstOrDefault(f => Equals(f.ConstantValue, condition.Value))?.Name
-                : null;
+            var text = condition.Type!.GetMembers().OfType<IFieldSymbol>().FirstOrDefault(f => Equals(f.ConstantValue, condition.Value))?.Name;
             switch (text)
             {
                 case "Always": return IgnoreKind.Always;
@@ -548,8 +546,8 @@ internal sealed class Planner
         return null;
     }
 
-    private static bool Is(AttributeData attribute, string metadataName) =>
-        attribute.AttributeClass is { } c && MetadataName(c) == metadataName;
+    // MetadataName of a missing attribute class is "", which matches no name.
+    private static bool Is(AttributeData attribute, string metadataName) => MetadataName(attribute.AttributeClass!) == metadataName;
 
     private void Report(DiagnosticDescriptor descriptor, ISymbol symbol, params object[] args) =>
         diagnostics.Add(Diagnostic.Create(descriptor, Source(symbol.Locations.FirstOrDefault()), args));

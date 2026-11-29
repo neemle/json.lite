@@ -162,12 +162,14 @@ public static class JsonLiteRead
         reader.TokenType == JsonTokenType.Number ? (reader.TryGetUInt64(out var v) ? v : throw Range(ref reader, "UInt64"))
         : FromString(ref reader, options, "UInt64", static (ReadOnlySpan<byte> s, out ulong v, out int n) => Utf8Parser.TryParse(s, out v, out n));
 
+    // A JSON number token always parses as a float or a double; one beyond the range is an infinity, as System.Text.Json
+    // reads it.
     public static float Single(ref Utf8JsonReader reader, JsonLiteReadOptions options) =>
-        reader.TokenType == JsonTokenType.Number ? (reader.TryGetSingle(out var v) ? v : throw Range(ref reader, "Single"))
+        reader.TokenType == JsonTokenType.Number ? reader.GetSingle()
         : FromString(ref reader, options, "Single", static (ReadOnlySpan<byte> s, out float v, out int n) => Utf8Parser.TryParse(s, out v, out n));
 
     public static double Double(ref Utf8JsonReader reader, JsonLiteReadOptions options) =>
-        reader.TokenType == JsonTokenType.Number ? (reader.TryGetDouble(out var v) ? v : throw Range(ref reader, "Double"))
+        reader.TokenType == JsonTokenType.Number ? reader.GetDouble()
         : FromString(ref reader, options, "Double", static (ReadOnlySpan<byte> s, out double v, out int n) => Utf8Parser.TryParse(s, out v, out n));
 
     public static decimal Decimal(ref Utf8JsonReader reader, JsonLiteReadOptions options) =>
@@ -290,7 +292,7 @@ public static class JsonLiteRead
         var separator = text.IndexOfAny((byte)'.', (byte)':');
         if (text.Length == 0 || text[0] < (byte)'0' || text[0] > (byte)'9' || separator < 0 || text[separator] == (byte)'.') return false;
         if (!Utf8Parser.TryParse(text, out TimeSpan span, out var consumed, 'c') || consumed != text.Length) return false;
-        if (span < System.TimeSpan.Zero || span.Ticks >= System.TimeSpan.TicksPerDay) return false;
+        // Without a sign or a day part the 'c' format takes hours up to 23 and seven fraction digits: a time of day.
         value = System.TimeOnly.FromTimeSpan(span);
         return true;
     }

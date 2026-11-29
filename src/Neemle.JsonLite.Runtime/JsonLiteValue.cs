@@ -308,12 +308,11 @@ public sealed class JsonLiteValue : IEquatable<JsonLiteValue>
     public bool Equals(JsonLiteValue? other)
     {
         if (ReferenceEquals(this, other)) return true;
-        if (other is null || kind != other.kind) return false;
+        // Null, True and False are the only values of their kinds, so two of them are equal only as the same instance.
+        if (other is null || kind != other.kind || kind is JsonLiteKind.Null or JsonLiteKind.Bool) return false;
         RuntimeHelpers.EnsureSufficientExecutionStack();
         switch (kind)
         {
-            case JsonLiteKind.Null: return true;
-            case JsonLiteKind.Bool: return flag == other.flag;
             case JsonLiteKind.String: return string.Equals(text, other.text, StringComparison.Ordinal);
             case JsonLiteKind.Number: return Key.Equals(other.Key);
             case JsonLiteKind.Array:

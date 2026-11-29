@@ -39,6 +39,6 @@ public static class JsonLiteEmitter
         foreach (var ch in name)
             token.Append(ch < 128 && char.IsLetterOrDigit(ch) ? ch : '_');
         if (token.Length == 0 || char.IsDigit(token[0])) token.Insert(0, '_');
-        return "Neemle.JsonLite.Generated." + token;
+        return "Neemle.JsonLite.Generated." + token.ToString();
     }
 }
