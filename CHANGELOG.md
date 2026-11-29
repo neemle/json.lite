@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The package icon is rendered at pack time from `src/PackageAssets/icon.svg` by an MSBuild target in a pinned
+  Alpine image (packing needs Docker); `scripts/render-icon.sh` and the committed `icon.png` are gone. The rendered
+  PNG is byte-identical to the one 0.1.0-pre.6 shipped.
 - Neemle.CSharpComposer 0.7.1 (was 0.6.0). Composer formats every render since 0.7.0, so the generated codecs are laid
   out by its formatter: four-space indentation, and argument lists and `&&`/`||`/`??` chains broken at 120 columns. The
   generated code is token for token what 0.6.0 produced; only whitespace and line breaks differ.

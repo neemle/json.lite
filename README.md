@@ -117,6 +117,9 @@ dotnet run --project demo -c Release -- --check
 dotnet publish tests/AotSmoke/AotSmoke.csproj -c Release -o aot-out && aot-out/AotSmoke
 ```
 
+Packing needs Docker: the package icon is rendered from `src/PackageAssets/icon.svg` by an MSBuild target
+(`RenderPackageIcon` in `src/Packaging.props`) in a pinned Alpine image, so no PNG is kept in the repository.
+
 `PackCheck` restores the packed package into a folder of its own (it sets `NUGET_PACKAGES` for the consumer), so a
 shared NuGet cache that already holds the same version cannot stand in for the fresh pack.
 
