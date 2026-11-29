@@ -11,7 +11,7 @@ namespace Neemle.JsonLite.Emit;
 
 public static class JsonLiteEmitter
 {
-    public const int ContractVersion = 3;
+    public const int ContractVersion = 4;
     public const string DefaultClassName = "JsonLiteCodecs";
 
     public static JsonLitePlan Plan(Compilation compilation, IEnumerable<ITypeSymbol> roots, JsonLiteEmitOptions options,

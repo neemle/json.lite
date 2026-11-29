@@ -1,4 +1,4 @@
-# Emitter API (contract version 3)
+# Emitter API (contract version 4)
 
 `Neemle.JsonLite.Emit` is the part of json.lite that turns Roslyn type symbols into a reader and a writer per type. The
 standalone generator (`Neemle.JsonLite.Generator`) is one caller of it; another source generator can be a second caller
@@ -21,15 +21,17 @@ The `Neemle.JsonLite` package carries `analyzers/dotnet/cs/Neemle.JsonLite.Emit.
 - **Stand the standalone generator down.** The embedding package's `.props` sets `JsonLiteEmbedded=true`. With it, the
   standalone generator emits nothing, so the codecs of an assembly are registered once.
 - **Pin the same Composer.** The emitter returns `Neemle.CSharpComposer` nodes. The embedding generator must be built
-  against the same Composer version as the emitter (0.6.0 for contract versions 1 to 3). Both packages declare it as a
-  dependency, so a consumer restores one copy.
+  against the same Composer version as the emitter (0.7.1 for contract version 4, 0.6.0 for contract versions 1 to 3).
+  Both packages declare it as a dependency, so a consumer restores one copy. Since Composer 0.7.0 every render formats
+  the document (four-space indentation, lists and chains broken at 120 columns), so the emitted text is laid out by
+  Composer; its tokens are the same as with 0.6.0.
 
 ## Entry points (`namespace Neemle.JsonLite.Emit`)
 
 ```csharp
 public static class JsonLiteEmitter
 {
-    public const int ContractVersion = 3;
+    public const int ContractVersion = 4;
     public const string DefaultClassName = "JsonLiteCodecs";
 
     // Walks the roots and every data member reachable from them. Never throws for an unsupported shape: it reports a

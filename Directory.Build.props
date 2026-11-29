@@ -6,7 +6,7 @@
     <!-- Placeholder for local builds: CI sets the version from the release tag (-p:Version), see .github/workflows/ci.yml.
          Other CI runs build 0.0.0-ci.<run number>, which is never published. -->
     <Version>0.0.0-dev</Version>
-    <JsonLiteComposerVersion>0.6.0</JsonLiteComposerVersion>
+    <JsonLiteComposerVersion>0.7.1</JsonLiteComposerVersion>
     <JsonLiteRoslynVersion>4.8.0</JsonLiteRoslynVersion>
     <InvariantGlobalization>true</InvariantGlobalization>
     <IsAotCompatible>true</IsAotCompatible>

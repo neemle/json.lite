@@ -13,9 +13,9 @@
       },
       "Neemle.CSharpComposer": {
         "type": "Direct",
-        "requested": "[0.6.0, )",
-        "resolved": "0.6.0",
-        "contentHash": "axWXyTRs5eiuTm5KcgNUemYMqFoETGwHbSXfBKDOsvtGYX+e218vHwypmFtW1dIhfKf4gUD9ojZiptArq5x4ZA=="
+        "requested": "[0.7.1, )",
+        "resolved": "0.7.1",
+        "contentHash": "GWahN0drLkuwLRh0LEgs3UH2PQP1RQgJQRuiyA+FMq2hacsG/goiTNQX8a3iNgkCgkbL8rJzE4/ZoPLnoTTW+g=="
       },
       "Microsoft.CodeAnalysis.Analyzers": {
         "type": "Transitive",
@@ -30,7 +30,7 @@
           "Microsoft.CodeAnalysis.Analyzers": "3.3.4"
         }
       },
-      "neemle.jsonlite.emit": {
+      "Neemle.JsonLite.Emit": {
         "type": "Project"
       }
     }

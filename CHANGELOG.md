@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Neemle.CSharpComposer 0.7.1 (was 0.6.0). Composer formats every render since 0.7.0, so the generated codecs are laid
+  out by its formatter: four-space indentation, and argument lists and `&&`/`||`/`??` chains broken at 120 columns. The
+  generated code is token for token what 0.6.0 produced; only whitespace and line breaks differ.
+- Emitter contract version 4: an embedding generator must be built against Composer 0.7.1 (the contract pins the
+  Composer version, see [emitter API](docs/emitter-api.md)).
+- `JsonCodec<T>.Deserialize` leaves an input without a JSON token, or with more than one value, to `Utf8JsonReader`,
+  which refuses it with its own `JsonException` message instead of json.lite's.
+
 ## 0.1.0-pre.6 (proposed as 0.1.0: ready for release)
 
 This pre-release is the proposed first stable version. Cutting 0.1.0 from it changes the version and nothing else.
