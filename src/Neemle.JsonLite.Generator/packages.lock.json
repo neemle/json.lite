@@ -33,7 +33,6 @@
       "neemle.jsonlite.emit": {
         "type": "Project"
       }
-    },
-    "net10.0/osx-arm64": {}
+    }
   }
 }

@@ -30,7 +30,6 @@
           "Microsoft.CodeAnalysis.Analyzers": "3.3.4"
         }
       }
-    },
-    "net10.0/osx-arm64": {}
+    }
   }
 }

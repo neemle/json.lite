@@ -7,6 +7,10 @@
 
 # json.lite
 
+[![ci](https://github.com/neemle/json.lite/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/neemle/json.lite/actions/workflows/ci.yml)
+[![NuGet](https://img.shields.io/nuget/vpre/Neemle.JsonLite?logo=nuget)](https://www.nuget.org/packages/Neemle.JsonLite)
+[![.NET](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
+
 A source generator that writes a JSON reader and writer for each of your types at build time. The generated code calls
 `Utf8JsonWriter` and `Utf8JsonReader` directly: no reflection, no `JsonSerializerContext`, nothing to register by hand.
 It is NativeAOT-friendly and its output is the same in every build.
@@ -32,9 +36,12 @@ var back = JsonCodec<Order>.Deserialize(json);
 
 ## Install
 
-```xml
-<PackageReference Include="Neemle.JsonLite" Version="0.1.0-pre.6" />
 ```
+dotnet add package Neemle.JsonLite
+```
+
+Add `--prerelease` for a preview version; the versions are listed on
+[nuget.org](https://www.nuget.org/packages/Neemle.JsonLite).
 
 The package carries the generator and the emitter as analyzers, the runtime as `lib/net10.0`, and `buildTransitive`
 props that expose the build properties below. It needs .NET 10. Its one dependency, `Neemle.CSharpComposer`, is used at
@@ -117,9 +124,13 @@ is 100.
 ## CI and release
 
 `.github/workflows/ci.yml` runs on pushes and pull requests to `main`: build and test with the coverage gate, the
-NativeAOT smoke, and the package with `PackCheck` and the demo. Publishing a GitHub release whose tag is `v<Version>`
-(the version in `Directory.Build.props`, from a commit on `main`) runs the same jobs and then pushes the exact package
-they checked to nuget.org through NuGet Trusted Publishing; no API key is stored in the repository.
+NativeAOT smoke, and the package with `PackCheck` and the demo.
+
+The package version is never written in the source. `Directory.Build.props` holds a `0.0.0-dev` placeholder for local
+builds, and CI passes the version with `-p:Version`: `0.0.0-ci.<run number>` on pushes and pull requests (never
+published), and the release tag on a release. Publishing a GitHub release tagged `v<major>.<minor>.<patch>`, optionally
+with a `-prerelease` suffix, on a commit contained in `main`, packs that version, runs the same jobs and then pushes the
+exact package they checked to nuget.org through NuGet Trusted Publishing; no API key is stored in the repository.
 
 ## Versioning
 

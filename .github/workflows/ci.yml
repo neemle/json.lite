@@ -22,6 +22,8 @@ jobs:
     timeout-minutes: 20
     env:
       NUGET_PACKAGES: ${{ github.workspace }}/.nuget-packages
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -34,19 +36,29 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      # A release publishes only the version the source declares, and only from a commit that is on main.
-      - name: Validate release tag and source
-        if: github.event_name == 'release'
+      - name: Resolve package version
+        id: version
+        # The package version comes from the release tag (v1.2.3 or v1.2.3-beta.1 gives 1.2.3 or 1.2.3-beta.1); the
+        # source holds only a 0.0.0-dev placeholder (Directory.Build.props). Other runs build 0.0.0-ci.<run number>,
+        # which is never published. A release must tag a commit contained in main. The package job packs this version.
         env:
+          EVENT_NAME: ${{ github.event_name }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         shell: bash
         run: |
-          version=$(dotnet msbuild src/Neemle.JsonLite/Neemle.JsonLite.csproj -nologo -getProperty:Version)
-          if [ "$RELEASE_TAG" != "v$version" ]; then
-            printf 'Release tag must equal v%s.\n' "$version" >&2
-            exit 1
+          if [ "$EVENT_NAME" = release ]; then
+            if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              printf 'Release tag %s must be v<major>.<minor>.<patch>, optionally with a -prerelease suffix.\n' "$RELEASE_TAG" >&2
+              exit 1
+            fi
+            git merge-base --is-ancestor HEAD origin/main
+            version="${RELEASE_TAG#v}"
+          else
+            version="0.0.0-ci.$GITHUB_RUN_NUMBER"
           fi
-          git merge-base --is-ancestor HEAD origin/main
+          printf 'Package version: %s\n' "$version"
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+          printf 'PACKAGE_VERSION=%s\n' "$version" >> "$GITHUB_ENV"
 
       # The library projects and the tests restore from their committed packages.lock.json. The runtime and the AOT smoke
       # have no lock file: they reference no package of their own, only the SDK's implicit ILLink/ILCompiler, whose
@@ -63,7 +75,9 @@ jobs:
           jq -e '.libraries | keys | all(test("^(Microsoft\\.CodeAnalysis|Neemle\\.CSharpComposer)([./]|$)") | not)' "$assets"
 
       - name: Build the solution in Release with every warning an error
-        run: dotnet build Neemle.JsonLite.slnx -c Release --no-restore -warnaserror -p:JsonLiteCoverage=true
+        run: >-
+          dotnet build Neemle.JsonLite.slnx -c Release --no-restore -warnaserror -p:JsonLiteCoverage=true
+          -p:Version="$PACKAGE_VERSION"
 
       - name: Run every test of the library with coverage
         run: >-
@@ -113,6 +127,9 @@ jobs:
     needs: test
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      # The version the test job resolved from the release tag (or 0.0.0-ci.<run number>).
+      PACKAGE_VERSION: ${{ needs.test.outputs.version }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -128,15 +145,17 @@ jobs:
         run: dotnet restore src/Neemle.JsonLite/Neemle.JsonLite.csproj --locked-mode
 
       - name: Pack the package into the local feed
-        run: dotnet pack src/Neemle.JsonLite/Neemle.JsonLite.csproj -c Release --no-restore -o artifacts -m:1
+        run: >-
+          dotnet pack src/Neemle.JsonLite/Neemle.JsonLite.csproj -c Release --no-restore -o artifacts -m:1
+          -p:Version="$PACKAGE_VERSION"
 
       - name: Check the package and build a throwaway consumer against it
-        run: dotnet run scripts/PackCheck.cs -- package artifacts
+        run: dotnet run scripts/PackCheck.cs -- package artifacts "$PACKAGE_VERSION"
 
       - name: Run the demo against itself on loopback and require its last line to be "demo ok"
         shell: bash
         run: |
-          dotnet run --project demo -c Release -- --check | tee demo.log
+          dotnet run --project demo -c Release -p:JsonLitePackageVersion="$PACKAGE_VERSION" -- --check | tee demo.log
           test "$(tail -n 1 demo.log)" = "demo ok"
 
       # The exact package checked above is the one a release publishes: the publish job never rebuilds it.
