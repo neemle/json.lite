@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.0-pre.4
+
+- `DateOnly`, `TimeOnly` and `TimeSpan` are written and read as the strings System.Text.Json writes and reads: `yyyy-MM-dd`;
+  `HH:mm:ss` with seven fraction digits when there is a fraction; and the constant `[-][d.]hh:mm:ss[.fffffff]` format. A
+  malformed value is refused with a `JsonLiteException`. In 0.1.0-pre.3 each was planned as an object of its get-only
+  properties: written as that object and read as `default`, whatever the input held.
+- A framework type (namespace `System`) that is not a supported shape, such as `Half`, `Int128`, `Version` or
+  `KeyValuePair<,>`, is JSONLITE001 instead of being expanded into its public properties, so no other framework value is
+  written in a form System.Text.Json does not write or read back as `default`.
+- `byte[]` is JSONLITE001: System.Text.Json writes it as a base64 string, and 0.1.0-pre.3 wrote it as an array of numbers.
+
 ## 0.1.0-pre.3
 
 - `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]` is honoured: the member is left out when it equals

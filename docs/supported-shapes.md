@@ -6,6 +6,9 @@
 | `bool` | `true` / `false` | |
 | `byte` .. `ulong`, `float`, `double`, `decimal` | number | Read from a string only with `NumbersFromStrings`. |
 | `Guid`, `DateTime`, `DateTimeOffset` | string | The formats `Utf8JsonWriter` writes and `Utf8JsonReader` accepts. |
+| `DateOnly` | string | `yyyy-MM-dd`, as System.Text.Json writes it. Read only in that form; a date that does not exist is refused. |
+| `TimeOnly` | string | `HH:mm:ss`, with seven fraction digits when the value has a fraction, as System.Text.Json writes it. Read in the forms System.Text.Json reads (`H:m` to `HH:mm:ss.fffffff`); no days, no sign. |
+| `TimeSpan` | string | The constant (`c`) format, `[-][d.]hh:mm:ss[.fffffff]`, as System.Text.Json writes and reads it. |
 | `Nullable<T>` | `T` or `null` | |
 | enums | number, or name | Names with `JsonLiteEnumStyle=String`, a marker attribute, or `[JsonConverter(typeof(JsonStringEnumConverter<T>))]` on the enum or the member. Reading a name ignores case; a number is accepted in both styles. An undefined value is written as a number. `[Flags]` enums only as numbers. |
 | `JsonElement` | the element | Passed through as it is. |
@@ -39,5 +42,5 @@
 ## Not supported (reported, never guessed)
 
 Interfaces, abstract types, `object`, delegates, tuples, multi-dimensional arrays, sets, dictionaries with non-string
-keys, polymorphism, extension data, number-handling and property-order attributes, custom converters. Each is a
+keys, `byte[]`, framework types (namespace `System`) not listed above, which are never expanded into their properties, polymorphism, extension data, number-handling and property-order attributes, custom converters. Each is a
 JSONLITE diagnostic at build time; see [diagnostics](diagnostics.md).

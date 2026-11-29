@@ -17,6 +17,8 @@ public sealed record Order(Guid Id, DateTimeOffset Placed, Status Status, IReadO
 {
     public Dictionary<string, string>? Tags { get; init; }
     public JsonElement Extra { get; init; }
+    public DateOnly Due { get; init; }
+    public TimeOnly? Cutoff { get; init; }
 }
 
 public static class Program
@@ -28,17 +30,19 @@ public static class Program
         {
             Tags = new Dictionary<string, string> { ["gift"] = "yes" },
             Extra = JsonDocument.Parse("{\"k\":[true,null]}").RootElement.Clone(),
+            Due = new DateOnly(2026, 12, 1),
+            Cutoff = new TimeOnly(17, 30),
         };
         var json = JsonCodec<Order>.Serialize(order);
         const string expected = "{\"id\":\"11111111-2222-3333-4444-555555555555\",\"placed\":\"2026-01-02T03:04:05+00:00\",\"status\":1,"
-            + "\"lines\":[{\"sku\":\"a-1\",\"quantity\":2,\"price\":9.95}],\"tags\":{\"gift\":\"yes\"},\"extra\":{\"k\":[true,null]}}";
+            + "\"lines\":[{\"sku\":\"a-1\",\"quantity\":2,\"price\":9.95}],\"tags\":{\"gift\":\"yes\"},\"extra\":{\"k\":[true,null]},\"due\":\"2026-12-01\",\"cutoff\":\"17:30:00\"}";
         if (json != expected)
         {
             Console.Error.WriteLine("unexpected json: " + json);
             return 1;
         }
         var back = JsonCodec<Order>.Deserialize(json);
-        if (JsonCodec<Order>.Serialize(back) != json || back.Lines[0].Price != 9.95m)
+        if (JsonCodec<Order>.Serialize(back) != json || back.Lines[0].Price != 9.95m || back.Due != new DateOnly(2026, 12, 1))
         {
             Console.Error.WriteLine("round trip changed the value");
             return 1;

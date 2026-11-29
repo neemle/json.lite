@@ -148,6 +148,33 @@ internal static class Samples
 
     internal static GetOnly GetOnly() => new() { Name = "g" };
 
+    internal static Temporal Temporal(Random? random = null)
+    {
+        if (random is null)
+            return new Temporal
+            {
+                Day = new DateOnly(2026, 12, 1),
+                MaybeDay = null,
+                Time = new TimeOnly(9, 5, 7, 123, 456),
+                MaybeTime = TimeOnly.MinValue,
+                Span = new TimeSpan(1, 2, 3, 4, 5),
+                MaybeSpan = TimeSpan.FromTicks(-1),
+                Days = new List<DateOnly> { DateOnly.MinValue, DateOnly.MaxValue, new(2024, 2, 29) },
+                Opens = new Dictionary<string, TimeOnly> { ["mon"] = new(8, 0), ["end"] = TimeOnly.MaxValue },
+            };
+        return new Temporal
+        {
+            Day = DateOnly.FromDayNumber(random.Next(DateOnly.MaxValue.DayNumber + 1)),
+            MaybeDay = random.Next(2) == 0 ? null : DateOnly.FromDayNumber(random.Next(DateOnly.MaxValue.DayNumber + 1)),
+            Time = new TimeOnly(random.Next(3) == 0 ? random.Next(24) * TimeSpan.TicksPerHour : random.NextInt64(TimeOnly.MaxValue.Ticks + 1)),
+            MaybeTime = random.Next(2) == 0 ? null : new TimeOnly(random.NextInt64(TimeOnly.MaxValue.Ticks + 1)),
+            Span = new TimeSpan(random.Next(3) == 0 ? random.Next(-100, 100) * TimeSpan.TicksPerSecond : random.NextInt64(long.MinValue, long.MaxValue)),
+            MaybeSpan = random.Next(2) == 0 ? null : new TimeSpan(random.NextInt64(-TimeSpan.TicksPerDay * 3, TimeSpan.TicksPerDay * 3)),
+        };
+    }
+
+    internal static DatedTerm DatedTerm() => new(new DateOnly(2026, 12, 1), null, new TimeOnly(9, 30), TimeSpan.FromMinutes(90));
+
     internal static DefaultSkips DefaultSkipsSet() => new()
     {
         Count = -3, MaybeCount = 0, Text = "", At = new Point(0, 1), Color = Color.Blue, Tags = new List<string>(), Always = "a",

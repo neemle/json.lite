@@ -143,6 +143,8 @@ internal sealed class Planner
         if (type is IArrayTypeSymbol array)
         {
             if (array.Rank != 1) return Unsupported(type, site, via, "only single-dimension arrays are supported");
+            if (array.ElementType.SpecialType == SpecialType.System_Byte)
+                return Unsupported(type, site, via, "System.Text.Json writes byte[] as a base64 string, which json.lite does not write; use List<byte> for an array of numbers or an adapter");
             return Visit(array.ElementType, false, site, display) is { } e
                 ? Shape(id, display, ShapeKind.Array, type) with { Arguments = new Seq<string>(new[] { e }) }
                 : null;
@@ -177,6 +179,8 @@ internal sealed class Planner
             return Unsupported(type, site, via, "tuples are not supported; use a record");
         if (type.IsStatic || type.IsRefLikeType)
             return Unsupported(type, site, via, "the type has no JSON shape");
+        if (IsFramework(type))
+            return Unsupported(type, site, via, "a framework type is not expanded into its properties; use a supported type or an adapter");
         if (type.TypeKind is TypeKind.Class or TypeKind.Struct && type is INamedTypeSymbol obj)
             return ObjectShape(obj, id, display, site);
         return Unsupported(type, site, via, "the type has no JSON shape");
@@ -443,6 +447,9 @@ internal sealed class Planner
         {
             "System.Guid" => "Guid",
             "System.DateTimeOffset" => "DateTimeOffset",
+            "System.DateOnly" => "DateOnly",
+            "System.TimeOnly" => "TimeOnly",
+            "System.TimeSpan" => "TimeSpan",
             "System.Text.Json.JsonElement" => "Element",
             _ => null,
         };
@@ -458,6 +465,8 @@ internal sealed class Planner
         underlying = type;
         return false;
     }
+
+    private static bool IsFramework(ITypeSymbol type) => MetadataName(type).StartsWith("System.", StringComparison.Ordinal);
 
     private static bool CanBeNull(ITypeSymbol type) => type.IsReferenceType || IsNullableOf(type, out _);
 

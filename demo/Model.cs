@@ -17,11 +17,13 @@ public sealed record NewNote(string Title, Priority Priority = Priority.Low)
 {
     public IReadOnlyList<string> Tags { get; init; } = Array.Empty<string>();
     public JsonElement? Extra { get; init; }
+    public DateOnly? Due { get; init; }
 }
 
 public sealed record Note(Guid Id, string Title, Priority Priority, IReadOnlyList<string> Tags, DateTimeOffset Created)
 {
     public JsonElement? Extra { get; init; }
+    public DateOnly? Due { get; init; }
 }
 
 [JsonLiteRoot]

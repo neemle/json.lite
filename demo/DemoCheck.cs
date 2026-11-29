@@ -11,12 +11,13 @@ public static class DemoCheck
         using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
         var ok = true;
 
-        var created = await http.PostAsync("/notes", Body("""{"TITLE":"buy bolts","priority":"high","tags":["shop"],"extra":{"qty":3}}"""));
+        var created = await http.PostAsync("/notes", Body("""{"TITLE":"buy bolts","priority":"high","tags":["shop"],"extra":{"qty":3},"due":"2026-12-01"}"""));
         var createdBody = await created.Content.ReadAsStringAsync();
         var note = created.StatusCode == HttpStatusCode.Created ? JsonCodec<Note>.Deserialize(createdBody) : null;
         ok &= Report(1, "POST /notes reads a body case-insensitively and writes the note",
             note is { Title: "buy bolts", Priority: Priority.High } && createdBody.Contains("\"priority\":\"High\"")
             && createdBody.Contains("\"extra\":{\"qty\":3}")
+            && createdBody.Contains("\"due\":\"2026-12-01\"") && note.Due == new DateOnly(2026, 12, 1)
             && created.Content.Headers.ContentType?.ToString() == "application/json; charset=utf-8",
             $"{(int)created.StatusCode} {createdBody}");
 
@@ -37,8 +38,12 @@ public static class DemoCheck
         ok &= Report(5, "malformed JSON is refused with 400", malformed.StatusCode == HttpStatusCode.BadRequest,
             ((int)malformed.StatusCode).ToString());
 
+        var badDate = await http.PostAsync("/notes", Body("""{"title":"x","due":"2026-02-30"}"""));
+        ok &= Report(6, "a date that does not exist is refused with 400", badDate.StatusCode == HttpStatusCode.BadRequest,
+            await badDate.Content.ReadAsStringAsync());
+
         var missing = await http.GetAsync($"/notes/{Guid.Empty}");
-        ok &= Report(6, "an unknown id is 404 with a JSON problem", missing.StatusCode == HttpStatusCode.NotFound,
+        ok &= Report(7, "an unknown id is 404 with a JSON problem", missing.StatusCode == HttpStatusCode.NotFound,
             await missing.Content.ReadAsStringAsync());
         return ok;
     }

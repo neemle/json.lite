@@ -14,7 +14,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Neemle.JsonLite" Version="0.1.0-pre.3" />
+    <PackageReference Include="Neemle.JsonLite" Version="0.1.0-pre.4" />
   </ItemGroup>
 
 </Project>
