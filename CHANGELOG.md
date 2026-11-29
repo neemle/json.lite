@@ -1,8 +1,13 @@
 # Changelog
 
-## 0.1.0-pre.5 (proposed as 0.1.0: ready for release)
+## 0.1.0-pre.6 (proposed as 0.1.0: ready for release)
 
 This pre-release is the proposed first stable version. Cutting 0.1.0 from it changes the version and nothing else.
+
+- One artifact per version: 0.1.0-pre.5 was packed twice, before and after the package icon, and the two packages differ.
+  0.1.0-pre.6 is the package icon build under a version of its own; the library is unchanged from 0.1.0-pre.5.
+
+## 0.1.0-pre.5
 
 - `JsonLiteValue`: an immutable JSON value of any shape (`Null`, `Bool`, `Number`, `String`, `Array`, `Object`). A number
   keeps its text, an object its member order and repeated names, so a value is written back byte for byte as

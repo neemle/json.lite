@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <JsonLiteRoot>$(MSBuildThisFileDirectory)</JsonLiteRoot>
-    <JsonLiteVersion>0.1.0-pre.5</JsonLiteVersion>
+    <JsonLiteVersion>0.1.0-pre.6</JsonLiteVersion>
     <Version>$(JsonLiteVersion)</Version>
     <JsonLiteComposerVersion>0.6.0</JsonLiteComposerVersion>
     <JsonLiteRoslynVersion>4.8.0</JsonLiteRoslynVersion>
