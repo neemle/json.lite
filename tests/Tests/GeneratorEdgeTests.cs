@@ -16,7 +16,10 @@ public sealed partial class GeneratorTests
         var project = ProjectDirectory();
         var built = Path.Combine(project, "obj", "gen", "Neemle.JsonLite.Generator", "Neemle.JsonLite.Generator.JsonLiteGenerator",
             "JsonLite.Codecs.g.cs");
-        var sources = Directory.GetFiles(project, "*.cs")
+        // Every source of the test project (fixtures live in Fixtures/), without the build output under bin/ and obj/.
+        var sources = Directory.GetFiles(project, "*.cs", SearchOption.AllDirectories)
+            .Where(path => Path.GetRelativePath(project, path).Split(Path.DirectorySeparatorChar)[0] is not ("bin" or "obj"))
+            .Order(StringComparer.Ordinal)
             .Select(path => File.ReadAllText(path))
             .Append("global using System; global using System.Collections.Generic; global using System.IO; global using System.Linq; "
                 + "global using System.Net.Http; global using System.Threading; global using System.Threading.Tasks;");
@@ -490,7 +493,7 @@ public sealed partial class GeneratorTests
     private static string ProjectDirectory()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Neemle.JsonLite.Tests.csproj")))
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Tests.csproj")))
             directory = directory.Parent;
         return directory?.FullName ?? throw new InvalidOperationException("The test project directory is not above " + AppContext.BaseDirectory);
     }

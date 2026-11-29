@@ -70,7 +70,7 @@ jobs:
       - name: Check the runtime dependency graph
         shell: bash
         run: |
-          assets=src/Neemle.JsonLite.Runtime/obj/project.assets.json
+          assets=src/Runtime/obj/project.assets.json
           test -f "$assets"
           jq -e '.libraries | keys | all(test("^(Microsoft\\.CodeAnalysis|Neemle\\.CSharpComposer)([./]|$)") | not)' "$assets"
 
@@ -81,7 +81,7 @@ jobs:
 
       - name: Run every test of the library with coverage
         run: >-
-          dotnet test tests/Neemle.JsonLite.Tests/Neemle.JsonLite.Tests.csproj
+          dotnet test tests/Tests/Tests.csproj
           -c Release --no-build --no-restore --settings tests/coverage.runsettings
           --collect:"XPlat Code Coverage" --results-directory "${{ runner.temp }}/jsonlite-results"
           --logger "trx;LogFileName=jsonlite-tests.trx" --logger "console;verbosity=normal"
@@ -141,11 +141,11 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Restore the package project from its lock file
-        run: dotnet restore src/Neemle.JsonLite/Neemle.JsonLite.csproj --locked-mode
+        run: dotnet restore src/Core/Core.csproj --locked-mode
 
       - name: Pack the package into the local feed
         run: >-
-          dotnet pack src/Neemle.JsonLite/Neemle.JsonLite.csproj -c Release --no-restore -o artifacts -m:1
+          dotnet pack src/Core/Core.csproj -c Release --no-restore -o artifacts -m:1
           -p:Version="$PACKAGE_VERSION"
 
       - name: Check the package and build a throwaway consumer against it

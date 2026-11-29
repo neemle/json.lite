@@ -4,7 +4,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
-    <RootNamespace>Neemle.JsonLite</RootNamespace>
+    <!-- The one project whose namespace root is the library root itself, not <root>.Runtime. -->
+    <RootNamespace>$(JsonLiteRoot)</RootNamespace>
   </PropertyGroup>
 
 </Project>

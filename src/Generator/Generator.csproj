@@ -17,7 +17,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="$(JsonLiteRoslynVersion)" PrivateAssets="all" />
     <PackageReference Include="Neemle.CSharpComposer" Version="$(JsonLiteComposerVersion)" PrivateAssets="all" />
-    <ProjectReference Include="../Neemle.JsonLite.Emit/Neemle.JsonLite.Emit.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Emit/Emit.csproj" PrivateAssets="all" />
   </ItemGroup>
 
 </Project>
