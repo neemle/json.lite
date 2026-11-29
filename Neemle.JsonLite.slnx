@@ -1,12 +1,12 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src/Neemle.JsonLite.Emit/Neemle.JsonLite.Emit.csproj" />
-    <Project Path="src/Neemle.JsonLite.Generator/Neemle.JsonLite.Generator.csproj" />
-    <Project Path="src/Neemle.JsonLite.Runtime/Neemle.JsonLite.Runtime.csproj" />
-    <Project Path="src/Neemle.JsonLite/Neemle.JsonLite.csproj" />
+    <Project Path="src/Emit/Emit.csproj" />
+    <Project Path="src/Generator/Generator.csproj" />
+    <Project Path="src/Runtime/Runtime.csproj" />
+    <Project Path="src/Core/Core.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/Neemle.JsonLite.Tests/Neemle.JsonLite.Tests.csproj" />
+    <Project Path="tests/Tests/Tests.csproj" />
     <Project Path="tests/AotSmoke/AotSmoke.csproj" />
   </Folder>
 </Solution>

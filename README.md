@@ -89,24 +89,29 @@ Details: [build properties](docs/build-properties.md).
 
 | Path | What it is |
 |------|------------|
-| `src/Neemle.JsonLite.Runtime` | `JsonCodec<T>`, `JsonLiteValue`, the attributes, the read options, the refusal exception and the helpers the generated code calls. |
-| `src/Neemle.JsonLite.Emit` | The type walk and the reader/writer emitter, written through Neemle.CSharpComposer. |
-| `src/Neemle.JsonLite.Generator` | The standalone incremental generator. |
-| `src/Neemle.JsonLite` | The pack project and its `buildTransitive` files. |
-| `tests/Neemle.JsonLite.Tests` | Differential tests against the System.Text.Json source generator (bytes, and accept/refuse on a mutation corpus), `JsonLiteValue` against `JsonElement`, round-trip property tests and generator tests. |
+| `src/Runtime` | `JsonCodec<T>`, `JsonLiteValue`, the attributes, the read options, the refusal exception and the helpers the generated code calls. |
+| `src/Emit` | The type walk and the reader/writer emitter, written through Neemle.CSharpComposer. |
+| `src/Generator` | The standalone incremental generator. |
+| `src/Core` | The pack project (package id `Neemle.JsonLite`) and its `buildTransitive` files. |
+| `tests/Tests` | Differential tests against the System.Text.Json source generator (bytes, and accept/refuse on a mutation corpus), `JsonLiteValue` against `JsonElement`, round-trip property tests and generator tests. |
 | `tests/AotSmoke` | A `PublishAot` console checked by CI. |
 | `tests/PackConsumer` | The throwaway consumer `scripts/PackCheck.cs` builds against the packed package. |
 | `demo` | A console and a minimal-API endpoint that consume the packed package; `--check` drives it over HTTP. |
+
+A project is named by its folder: `src/Emit` builds `Neemle.JsonLite.Emit` (assembly, root namespace and, where it is
+packed, package id), and a namespace follows its folder (IDE0130 is an error in the build). The exceptions set their
+name themselves: `src/Core` packs as `Neemle.JsonLite`, `src/Runtime` keeps the root namespace `Neemle.JsonLite`, and
+`tests/AotSmoke` stays the plain `AotSmoke` console.
 
 ## Build, test, pack
 
 ```
 dotnet restore Neemle.JsonLite.slnx --locked-mode
 dotnet build Neemle.JsonLite.slnx -c Release --no-restore -warnaserror -p:JsonLiteCoverage=true
-dotnet test tests/Neemle.JsonLite.Tests/Neemle.JsonLite.Tests.csproj -c Release --no-build \
+dotnet test tests/Tests/Tests.csproj -c Release --no-build \
   --settings tests/coverage.runsettings --collect:"XPlat Code Coverage" --results-directory TestResults
 dotnet run scripts/CoverageGate.cs -- TestResults Tests
-dotnet pack src/Neemle.JsonLite/Neemle.JsonLite.csproj -c Release -o artifacts
+dotnet pack src/Core/Core.csproj -c Release -o artifacts
 dotnet run scripts/PackCheck.cs -- package artifacts
 dotnet run --project demo -c Release -- --check
 dotnet publish tests/AotSmoke/AotSmoke.csproj -c Release -o aot-out && aot-out/AotSmoke

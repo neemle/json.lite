@@ -1,7 +1,8 @@
 <Project>
 
   <PropertyGroup>
-    <JsonLiteRoot>$(MSBuildThisFileDirectory)</JsonLiteRoot>
+    <!-- The library name: src/ and tests/ name each project Neemle.JsonLite.<folder> (see their Directory.Build.props). -->
+    <JsonLiteRoot>Neemle.JsonLite</JsonLiteRoot>
     <!-- Placeholder for local builds: CI sets the version from the release tag (-p:Version), see .github/workflows/ci.yml.
          Other CI runs build 0.0.0-ci.<run number>, which is never published. -->
     <Version>0.0.0-dev</Version>

@@ -1,0 +1,17 @@
+<Project>
+
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <!-- A test project is named by its folder: Neemle.JsonLite.<folder> is its assembly name, its root namespace and
+       (where it is packed) its package id. A project whose name differs sets the property itself: the package project
+       (PackageId) and the Runtime project (RootNamespace) in src/, the NativeAOT smoke console in tests/. -->
+  <!-- A namespace follows its folder: IDE0130 is an error under .editorconfig (dotnet_style_namespace_match_folder), and
+       the code style rules run in the build for that. -->
+  <PropertyGroup>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <AssemblyName>$(JsonLiteRoot).$(MSBuildProjectName)</AssemblyName>
+    <RootNamespace>$(AssemblyName)</RootNamespace>
+    <PackageId>$(AssemblyName)</PackageId>
+  </PropertyGroup>
+
+</Project>

@@ -5,7 +5,8 @@
   <PropertyGroup>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <TargetFramework>net10.0</TargetFramework>
-    <PackageId>Neemle.JsonLite</PackageId>
+    <!-- The package of the library itself carries the bare library name. -->
+    <PackageId>$(JsonLiteRoot)</PackageId>
     <Description>A source generator that writes a System.Text.Json reader and writer for each of your types at build time, with the small runtime the generated code calls: JsonCodec, an immutable JSON value of any shape (JsonLiteValue) and model attributes of its own. NativeAOT-friendly: no reflection and no serializer context at run time.</Description>
     <PackageTags>json;source-generator;aot;serialization;nativeaot</PackageTags>
     <IncludeBuildOutput>false</IncludeBuildOutput>
@@ -19,9 +20,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../Neemle.JsonLite.Generator/Neemle.JsonLite.Generator.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" OutputItemType="JsonLiteAnalyzerAssembly" />
-    <ProjectReference Include="../Neemle.JsonLite.Emit/Neemle.JsonLite.Emit.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" OutputItemType="JsonLiteAnalyzerAssembly" />
-    <ProjectReference Include="../Neemle.JsonLite.Runtime/Neemle.JsonLite.Runtime.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" OutputItemType="JsonLiteRuntimeAssembly" />
+    <ProjectReference Include="../Generator/Generator.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" OutputItemType="JsonLiteAnalyzerAssembly" />
+    <ProjectReference Include="../Emit/Emit.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" OutputItemType="JsonLiteAnalyzerAssembly" />
+    <ProjectReference Include="../Runtime/Runtime.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" OutputItemType="JsonLiteRuntimeAssembly" />
   </ItemGroup>
 
   <Target Name="JsonLitePackContent" BeforeTargets="_GetPackageFiles" DependsOnTargets="ResolveProjectReferences">
