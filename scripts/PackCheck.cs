@@ -37,6 +37,7 @@ static class Package
         "buildTransitive/Neemle.JsonLite.targets",
         "README.md",
         "LICENSE",
+        "icon.png",
     ];
 
     public static int Run(string root, string artifacts)
@@ -71,6 +72,7 @@ static class Package
             Check(failures, "LICENSE", metadata.Element(ns + "license")?.Value == "MIT", "license expression MIT");
             Check(failures, "AUTHORS", metadata.Element(ns + "authors")?.Value == "Neemle", $"authors {metadata.Element(ns + "authors")?.Value}, expected Neemle");
             Check(failures, "README", metadata.Element(ns + "readme")?.Value == "README.md", "the package readme is README.md");
+            Check(failures, "ICON", metadata.Element(ns + "icon")?.Value == "icon.png", $"nuspec icon {metadata.Element(ns + "icon")?.Value}, expected icon.png");
             Check(failures, "PROJECT_URL", metadata.Element(ns + "projectUrl")?.Value == RepositoryUrl, $"projectUrl {metadata.Element(ns + "projectUrl")?.Value}, expected {RepositoryUrl}");
             var repository = metadata.Element(ns + "repository");
             Check(failures, "REPOSITORY", (string?)repository?.Attribute("type") == "git" && (string?)repository?.Attribute("url") == RepositoryUrl,

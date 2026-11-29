@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 120" role="img" aria-labelledby="json-lite-mark-title json-lite-mark-desc">
+  <title id="json-lite-mark-title">json.lite</title>
+  <desc id="json-lite-mark-desc">Two teal braces frame a small spark, representing lean, generated JSON codecs.</desc>
+  <g fill="#0B8C8F">
+    <path d="M48 0C25.909 0 8 17.909 8 40c0 4.418-3.582 8-8 8v24c4.418 0 8 3.582 8 8 0 22.091 17.909 40 40 40V92c-6.627 0-12-5.373-12-12 0-7.568-2.66-14.515-7.094-20C33.34 54.515 36 47.568 36 40c0-6.627 5.373-12 12-12V0Z"/>
+    <path transform="translate(128 0) scale(-1 1)" d="M48 0C25.909 0 8 17.909 8 40c0 4.418-3.582 8-8 8v24c4.418 0 8 3.582 8 8 0 22.091 17.909 40 40 40V92c-6.627 0-12-5.373-12-12 0-7.568-2.66-14.515-7.094-20C33.34 54.515 36 47.568 36 40c0-6.627 5.373-12 12-12V0Z"/>
+    <path d="M64 40 76 60 64 80 52 60Z"/>
+  </g>
+</svg>

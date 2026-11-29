@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="src/PackageAssets/logo-dark.svg">
+    <img src="src/PackageAssets/logo.svg" alt="json.lite" width="480" height="120">
+  </picture>
+</p>
+
 # json.lite
 
 A source generator that writes a JSON reader and writer for each of your types at build time. The generated code calls

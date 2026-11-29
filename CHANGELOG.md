@@ -25,6 +25,8 @@ This pre-release is the proposed first stable version. Cutting 0.1.0 from it cha
   planned as a primitive.
 - Package: release notes point at this file, the repository URL is published, and `PackCheck` checks the metadata and
   restores its consumer into a package folder of its own.
+- Package icon and logo: `src/PackageAssets/` holds `icon.svg`, `mark.svg`, `logo.svg` and `logo-dark.svg`; `icon.png`
+  (128x128, rendered by `scripts/render-icon.sh`) ships as the package icon, and `PackCheck` checks that it does.
 
 ## 0.1.0-pre.4
 
