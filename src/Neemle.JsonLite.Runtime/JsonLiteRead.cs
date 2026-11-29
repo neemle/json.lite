@@ -20,7 +20,7 @@ public static class JsonLiteRead
         new($"JSON for {type} is missing required members: {members}.");
 
     public static JsonLiteException Unmapped(ref Utf8JsonReader reader, string type) =>
-        Fail(ref reader, $"JSON for {type} has a member it does not map: '{reader.GetString()}'.");
+        Fail(ref reader, $"JSON for {type} has a member it does not map: '{Text(ref reader)}'.");
 
     public static void StartObject(ref Utf8JsonReader reader)
     {
@@ -47,7 +47,7 @@ public static class JsonLiteRead
     public static int Match(ref Utf8JsonReader reader, JsonLiteReadOptions options, JsonLiteNames names) =>
         names.Match(ref reader, options);
 
-    public static string Key(ref Utf8JsonReader reader) => reader.GetString()!;
+    public static string Key(ref Utf8JsonReader reader) => Text(ref reader);
 
     public static void Value(ref Utf8JsonReader reader) => Advance(ref reader);
 
@@ -61,7 +61,7 @@ public static class JsonLiteRead
 
     public static string? String(ref Utf8JsonReader reader, JsonLiteReadOptions options) => reader.TokenType switch
     {
-        JsonTokenType.String => reader.GetString(),
+        JsonTokenType.String => Text(ref reader),
         JsonTokenType.Null => null,
         _ => throw Unexpected(ref reader, "a string"),
     };
@@ -69,7 +69,7 @@ public static class JsonLiteRead
     public static char Char(ref Utf8JsonReader reader, JsonLiteReadOptions options)
     {
         if (reader.TokenType != JsonTokenType.String) throw Unexpected(ref reader, "a string of one character");
-        var text = reader.GetString()!;
+        var text = Text(ref reader);
         if (text.Length != 1) throw Fail(ref reader, "Expected a string of one character.");
         return text[0];
     }
@@ -84,19 +84,19 @@ public static class JsonLiteRead
     public static Guid Guid(ref Utf8JsonReader reader, JsonLiteReadOptions options)
     {
         if (reader.TokenType != JsonTokenType.String) throw Unexpected(ref reader, "a GUID string");
-        return reader.TryGetGuid(out var value) ? value : throw Fail(ref reader, "The string is not a GUID.");
+        return Guarded(ref reader, static (ref Utf8JsonReader r, out Guid v) => r.TryGetGuid(out v), out var value) ? value : throw Fail(ref reader, "The string is not a GUID.");
     }
 
     public static DateTime DateTime(ref Utf8JsonReader reader, JsonLiteReadOptions options)
     {
         if (reader.TokenType != JsonTokenType.String) throw Unexpected(ref reader, "an ISO 8601 date and time string");
-        return reader.TryGetDateTime(out var value) ? value : throw Fail(ref reader, "The string is not an ISO 8601 date and time.");
+        return Guarded(ref reader, static (ref Utf8JsonReader r, out DateTime v) => r.TryGetDateTime(out v), out var value) ? value : throw Fail(ref reader, "The string is not an ISO 8601 date and time.");
     }
 
     public static DateTimeOffset DateTimeOffset(ref Utf8JsonReader reader, JsonLiteReadOptions options)
     {
         if (reader.TokenType != JsonTokenType.String) throw Unexpected(ref reader, "an ISO 8601 date and time string");
-        return reader.TryGetDateTimeOffset(out var value) ? value : throw Fail(ref reader, "The string is not an ISO 8601 date and time with an offset.");
+        return Guarded(ref reader, static (ref Utf8JsonReader r, out DateTimeOffset v) => r.TryGetDateTimeOffset(out v), out var value) ? value : throw Fail(ref reader, "The string is not an ISO 8601 date and time with an offset.");
     }
 
     public static DateOnly DateOnly(ref Utf8JsonReader reader, JsonLiteReadOptions options)
@@ -104,7 +104,7 @@ public static class JsonLiteRead
         if (reader.TokenType != JsonTokenType.String) throw Unexpected(ref reader, "an ISO 8601 date string");
         if (!InLength(ref reader, DateLength, DateLength * MaxEscapeExpansion)) throw Fail(ref reader, NotADate);
         Span<byte> buffer = stackalloc byte[DateLength * MaxEscapeExpansion];
-        ReadOnlySpan<byte> text = reader.HasValueSequence || reader.ValueIsEscaped ? buffer.Slice(0, reader.CopyString(buffer)) : reader.ValueSpan;
+        ReadOnlySpan<byte> text = reader.HasValueSequence || reader.ValueIsEscaped ? buffer.Slice(0, Copy(ref reader, buffer)) : reader.ValueSpan;
         return TryDate(text, out var value) ? value : throw Fail(ref reader, NotADate);
     }
 
@@ -113,7 +113,7 @@ public static class JsonLiteRead
         if (reader.TokenType != JsonTokenType.String) throw Unexpected(ref reader, "an ISO 8601 time string");
         if (!InLength(ref reader, MinTimeLength, MaxTimeLength * MaxEscapeExpansion)) throw Fail(ref reader, NotATime);
         Span<byte> buffer = stackalloc byte[MaxTimeLength * MaxEscapeExpansion];
-        ReadOnlySpan<byte> text = reader.HasValueSequence || reader.ValueIsEscaped ? buffer.Slice(0, reader.CopyString(buffer)) : reader.ValueSpan;
+        ReadOnlySpan<byte> text = reader.HasValueSequence || reader.ValueIsEscaped ? buffer.Slice(0, Copy(ref reader, buffer)) : reader.ValueSpan;
         return TryTime(text, out var value) ? value : throw Fail(ref reader, NotATime);
     }
 
@@ -122,11 +122,13 @@ public static class JsonLiteRead
         if (reader.TokenType != JsonTokenType.String) throw Unexpected(ref reader, "a duration string");
         if (!InLength(ref reader, MinSpanLength, MaxSpanLength * MaxEscapeExpansion)) throw Fail(ref reader, NotADuration);
         Span<byte> buffer = stackalloc byte[MaxSpanLength * MaxEscapeExpansion];
-        ReadOnlySpan<byte> text = reader.HasValueSequence || reader.ValueIsEscaped ? buffer.Slice(0, reader.CopyString(buffer)) : reader.ValueSpan;
+        ReadOnlySpan<byte> text = reader.HasValueSequence || reader.ValueIsEscaped ? buffer.Slice(0, Copy(ref reader, buffer)) : reader.ValueSpan;
         return TrySpan(text, out var value) ? value : throw Fail(ref reader, NotADuration);
     }
 
     public static JsonElement Element(ref Utf8JsonReader reader, JsonLiteReadOptions options) => JsonElement.ParseValue(ref reader);
+
+    public static JsonLiteValue Dynamic(ref Utf8JsonReader reader, JsonLiteReadOptions options) => JsonLiteValue.ReadValue(ref reader);
 
     public static byte Byte(ref Utf8JsonReader reader, JsonLiteReadOptions options) =>
         reader.TokenType == JsonTokenType.Number ? (reader.TryGetByte(out var v) ? v : throw Range(ref reader, "Byte"))
@@ -180,7 +182,7 @@ public static class JsonLiteRead
 
     public static bool EnumText<TNumber>(ref Utf8JsonReader reader, out TNumber value) where TNumber : struct, System.Numerics.IBinaryInteger<TNumber>
     {
-        var text = reader.GetString()!.Trim();
+        var text = Text(ref reader).Trim();
         return TNumber.TryParse(text, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out value);
     }
 
@@ -198,13 +200,52 @@ public static class JsonLiteRead
         if (reader.TokenType != JsonTokenType.String || !options.NumbersFromStrings)
             throw Unexpected(ref reader, "a number for " + type);
         ReadOnlySpan<byte> span = reader.HasValueSequence || reader.ValueIsEscaped
-            ? System.Text.Encoding.UTF8.GetBytes(reader.GetString()!)
+            ? System.Text.Encoding.UTF8.GetBytes(Text(ref reader))
             : reader.ValueSpan;
         return parse(span, out var value, out var consumed) && consumed == span.Length
             ? value
             : throw Fail(ref reader, $"The string is not a {type} number.");
     }
 
+    internal static string Text(ref Utf8JsonReader reader)
+    {
+        try
+        {
+            return reader.GetString()!;
+        }
+        catch (InvalidOperationException)
+        {
+            throw Fail(ref reader, NotText);
+        }
+    }
+
+    private static int Copy(ref Utf8JsonReader reader, scoped Span<byte> buffer)
+    {
+        try
+        {
+            return reader.CopyString(buffer);
+        }
+        catch (InvalidOperationException)
+        {
+            throw Fail(ref reader, NotText);
+        }
+    }
+
+    private delegate bool TryRead<T>(ref Utf8JsonReader reader, out T value);
+
+    private static bool Guarded<T>(ref Utf8JsonReader reader, TryRead<T> read, out T value)
+    {
+        try
+        {
+            return read(ref reader, out value);
+        }
+        catch (InvalidOperationException)
+        {
+            throw Fail(ref reader, NotText);
+        }
+    }
+
+    private const string NotText = "The string is not valid UTF-8 text: it holds an invalid byte sequence or a lone surrogate escape.";
     private const string NotADate = "The string is not an ISO 8601 date (yyyy-MM-dd).";
     private const string NotATime = "The string is not a time of day (HH:mm[:ss[.fffffff]]).";
     private const string NotADuration = "The string is not a duration ([-][d.]hh:mm:ss[.fffffff]).";

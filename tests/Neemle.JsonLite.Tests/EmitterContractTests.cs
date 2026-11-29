@@ -50,7 +50,7 @@ public sealed class EmitterContractTests
         var output = compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(text));
         var problems = output.GetDiagnostics().Where(d => d.Severity >= DiagnosticSeverity.Warning).ToList();
         Assert.True(problems.Count == 0, string.Join("\n", problems) + "\n" + text);
-        Assert.Equal(2, JsonLiteEmitter.ContractVersion);
+        Assert.Equal(3, JsonLiteEmitter.ContractVersion);
         Assert.Equal("Neemle.JsonLite.Generated.Embedder_Host", JsonLiteEmitter.DefaultNamespace(compilation));
     }
 

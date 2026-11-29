@@ -1,4 +1,4 @@
-# Emitter API (contract version 2, frozen)
+# Emitter API (contract version 3)
 
 `Neemle.JsonLite.Emit` is the part of json.lite that turns Roslyn type symbols into a reader and a writer per type. The
 standalone generator (`Neemle.JsonLite.Generator`) is one caller of it; another source generator can be a second caller
@@ -21,7 +21,7 @@ The `Neemle.JsonLite` package carries `analyzers/dotnet/cs/Neemle.JsonLite.Emit.
 - **Stand the standalone generator down.** The embedding package's `.props` sets `JsonLiteEmbedded=true`. With it, the
   standalone generator emits nothing, so the codecs of an assembly are registered once.
 - **Pin the same Composer.** The emitter returns `Neemle.CSharpComposer` nodes. The embedding generator must be built
-  against the same Composer version as the emitter (0.6.0 for contract versions 1 and 2). Both packages declare it as a
+  against the same Composer version as the emitter (0.6.0 for contract versions 1 to 3). Both packages declare it as a
   dependency, so a consumer restores one copy.
 
 ## Entry points (`namespace Neemle.JsonLite.Emit`)
@@ -29,7 +29,7 @@ The `Neemle.JsonLite` package carries `analyzers/dotnet/cs/Neemle.JsonLite.Emit.
 ```csharp
 public static class JsonLiteEmitter
 {
-    public const int ContractVersion = 1;
+    public const int ContractVersion = 3;
     public const string DefaultClassName = "JsonLiteCodecs";
 
     // Walks the roots and every data member reachable from them. Never throws for an unsupported shape: it reports a
@@ -78,10 +78,10 @@ public sealed class JsonLiteEmitOptions
 
     public JsonLiteNaming Naming { get; init; }                         // CamelCase
     public JsonLiteEnumStyle EnumStyle { get; init; }                   // Number
-    public ImmutableArray<string> NameAttributes { get; init; }         // [System.Text.Json.Serialization.JsonPropertyNameAttribute]
-    public ImmutableArray<string> IgnoreAttributes { get; init; }       // [System.Text.Json.Serialization.JsonIgnoreAttribute]
-    public ImmutableArray<string> StringEnumAttributes { get; init; }   // []
-    public ImmutableArray<string> EnumMemberNameAttributes { get; init; } // [System.Text.Json.Serialization.JsonStringEnumMemberNameAttribute]
+    public ImmutableArray<string> NameAttributes { get; init; }         // [Neemle.JsonLite.JsonLiteNameAttribute, System.Text.Json.Serialization.JsonPropertyNameAttribute]
+    public ImmutableArray<string> IgnoreAttributes { get; init; }       // [Neemle.JsonLite.JsonLiteIgnoreAttribute, System.Text.Json.Serialization.JsonIgnoreAttribute]
+    public ImmutableArray<string> StringEnumAttributes { get; init; }   // [Neemle.JsonLite.JsonLiteStringEnumAttribute]
+    public ImmutableArray<string> EnumMemberNameAttributes { get; init; } // [Neemle.JsonLite.JsonLiteNameAttribute, System.Text.Json.Serialization.JsonStringEnumMemberNameAttribute]
     public bool HonorJsonConverterAttribute { get; init; }              // true
     public ImmutableDictionary<string, JsonLiteAdapter> Adapters { get; init; } // empty; key = metadata name, e.g. "Ns.Box`1"
 
@@ -102,9 +102,13 @@ public static class JsonLiteDiagnostics
 
 ### Option semantics
 
+- **Precedence.** The order of `NameAttributes`, `IgnoreAttributes` and `EnumMemberNameAttributes` is their precedence: on
+  one member the attribute present whose name comes first is used. An embedding generator that adds its own appends it, so
+  json.lite's and System.Text.Json's keep precedence over it; one that wants to win puts its name first.
 - **NameAttributes.** The first constructor argument, a string, is the JSON name of the member. It is used as written;
   `Naming` does not apply to it.
-- **IgnoreAttributes.** No argument, or a named `Condition` of `Always`, removes the member. `WhenWritingNull` writes the
+- **IgnoreAttributes.** No argument, or a `Condition` of `Always` (a named argument, or the only constructor argument when
+  it is an enum), removes the member. `WhenWritingNull` writes the
   member only when its value is not null; `WhenWritingDefault` writes it only when
   `EqualityComparer<T>.Default.Equals(value, default(T))` is false; both are still read. `Never` keeps it. Any other condition is JSONLITE004.
 - **StringEnumAttributes.** Marker attributes on an enum type, or on a member of an enum type, that make that enum use the
@@ -156,6 +160,11 @@ public sealed class JsonLiteReadOptions
 
 public class JsonLiteException : JsonException { }    // every refusal; malformed input surfaces as JsonException
 
+public sealed class JsonLiteValue : IEquatable<JsonLiteValue> { … }   // JSON of any shape; see dynamic-values.md
+public enum JsonLiteKind { Null, Bool, Number, String, Array, Object }
+// Model attributes: JsonLiteName, JsonLiteIgnore (+ JsonLiteIgnoreCondition), JsonLiteStringEnum, JsonLiteRequired,
+// JsonLiteConstructor, JsonLiteDisallowUnmapped; see supported-shapes.md.
+
 [AttributeUsage(AttributeTargets.Assembly | AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Enum, AllowMultiple = true)]
 public sealed class JsonLiteRootAttribute : Attribute { public JsonLiteRootAttribute(); public JsonLiteRootAttribute(Type type); public Type? Type { get; } }
 ```
@@ -166,4 +175,10 @@ public sealed class JsonLiteRootAttribute : Attribute { public JsonLiteRootAttri
   value (the same convention as a `JsonConverter<T>`). The reader must hold the whole value (`Skip` is used for unknown
   members).
 - A writer writes exactly one JSON value.
-- `JsonCodec<T>` throws `InvalidOperationException` naming `T` and the fix when no codec was registered for `T`.
+- `JsonCodec<T>` throws `InvalidOperationException` naming `T` and the fix when no codec was registered for `T`. The codec
+  of `JsonLiteValue` is built into the runtime and is registered in every assembly.
+- A type whose metadata name is `Neemle.JsonLite.JsonLiteValue` is planned as a primitive: the emitted code calls
+  `JsonLiteRead.Dynamic` and `JsonLiteWrite.Dynamic`, which read a JSON `null` as `JsonLiteValue.Null` and write a C# `null`
+  as `null`.
+- The reader helpers refuse a string or name whose text is not valid UTF-8 with a `JsonLiteException`, never an
+  `InvalidOperationException`.

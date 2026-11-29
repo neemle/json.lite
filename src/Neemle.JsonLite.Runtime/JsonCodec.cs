@@ -6,7 +6,7 @@ namespace Neemle.JsonLite;
 
 public static class JsonCodec<T>
 {
-    private static Slot? slot;
+    private static Slot? slot = BuiltIn();
 
     public static bool IsRegistered => System.Threading.Volatile.Read(ref slot) is not null;
 
@@ -67,6 +67,10 @@ public static class JsonCodec<T>
     private static JsonReadHandler<T> Reader => (System.Threading.Volatile.Read(ref slot) ?? throw Missing()).Read;
 
     private sealed record Slot(JsonWriteHandler<T> Write, JsonReadHandler<T> Read);
+
+    private static Slot? BuiltIn() => typeof(T) == typeof(JsonLiteValue)
+        ? (Slot)(object)new JsonCodec<JsonLiteValue>.Slot(JsonLiteWrite.Dynamic, JsonLiteRead.Dynamic)
+        : null;
 
     private static InvalidOperationException Missing() => new(
         $"No json.lite codec is registered for {typeof(T)}. Name it as a root with [Neemle.JsonLite.JsonLiteRoot] on the type "

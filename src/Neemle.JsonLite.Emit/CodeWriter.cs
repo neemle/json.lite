@@ -259,7 +259,7 @@ internal sealed class CodeWriter
     {
         "String" => Cs.Statement(Helper("String", Cs.Id("w"), value, "JsonLiteWrite")),
         "Char" => Cs.Statement(Helper("Char", Cs.Id("w"), value, "JsonLiteWrite")),
-        "Element" or "DateOnly" or "TimeOnly" or "TimeSpan" => Cs.Statement(Helper(primitive, Cs.Id("w"), value, "JsonLiteWrite")),
+        "Element" or "Dynamic" or "DateOnly" or "TimeOnly" or "TimeSpan" => Cs.Statement(Helper(primitive, Cs.Id("w"), value, "JsonLiteWrite")),
         "Boolean" => Cs.Statement(W("WriteBooleanValue", value)),
         "Guid" or "DateTime" or "DateTimeOffset" => Cs.Statement(W("WriteStringValue", value)),
         _ => Cs.Statement(W("WriteNumberValue", value)),

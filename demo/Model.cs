@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Neemle.JsonLite;
 
 [assembly: JsonLiteRoot(typeof(JsonLiteDemo.Note))]
@@ -13,17 +12,23 @@ public enum Priority
     High,
 }
 
+// Fields is whatever the client attaches to a note: any JSON per key, kept exactly as sent (1.50 stays 1.50).
 public sealed record NewNote(string Title, Priority Priority = Priority.Low)
 {
     public IReadOnlyList<string> Tags { get; init; } = Array.Empty<string>();
-    public JsonElement? Extra { get; init; }
+    public JsonLiteValue? Extra { get; init; }
     public DateOnly? Due { get; init; }
+    public Dictionary<string, JsonLiteValue>? Fields { get; init; }
 }
 
 public sealed record Note(Guid Id, string Title, Priority Priority, IReadOnlyList<string> Tags, DateTimeOffset Created)
 {
-    public JsonElement? Extra { get; init; }
+    public JsonLiteValue? Extra { get; init; }
     public DateOnly? Due { get; init; }
+    public Dictionary<string, JsonLiteValue>? Fields { get; init; }
+
+    [JsonLiteIgnore]
+    public string? Owner { get; init; }
 }
 
 [JsonLiteRoot]

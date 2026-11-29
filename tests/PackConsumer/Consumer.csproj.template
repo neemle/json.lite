@@ -7,6 +7,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <NuGetAudit>false</NuGetAudit>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <JsonLiteRootAttributes>Probe.StoredAsJsonAttribute</JsonLiteRootAttributes>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Neemle.JsonLite" Version="__VERSION__" />

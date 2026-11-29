@@ -3,7 +3,7 @@
 1. Reference the package.
 
    ```xml
-   <PackageReference Include="Neemle.JsonLite" Version="0.1.0-pre.2" />
+   <PackageReference Include="Neemle.JsonLite" Version="0.1.0-pre.5" />
    ```
 
 2. Name the types you serialize at the top level. Everything reachable from them through public properties gets a
@@ -25,7 +25,8 @@
    ```
 
    Or name an attribute you already put on types or members, and every type carrying it (or the type of every member
-   carrying it) becomes a root:
+   carrying it) becomes a root. It is matched by its full name, so it can come from any library, such as an ORM's
+   column attribute:
 
    ```xml
    <PropertyGroup>
@@ -52,8 +53,26 @@
    A non-generic facade has the shape a binding property can name: `JsonCodec.Write<T>(T) -> string` and
    `JsonCodec.Read<T>(string) -> T`.
 
-4. Refusals. Malformed JSON, a token of the wrong type, `null` for a value type, a missing `required` member and an
-   unknown enum name all throw `JsonException` (json.lite's own refusals are `JsonLiteException`, which derives from it).
+4. Shape the JSON with json.lite's own attributes (the `System.Text.Json` ones work too; where both are on one member
+   json.lite's wins), and hold JSON of any shape in a `JsonLiteValue`:
+
+   ```csharp
+   public sealed record Order(Guid Id, IReadOnlyList<Line> Lines)
+   {
+       [JsonLiteName("ref")] public string? Reference { get; init; }
+       [JsonLiteIgnore(JsonLiteIgnoreCondition.WhenWritingNull)] public string? Note { get; init; }
+       public Dictionary<string, JsonLiteValue>? Fields { get; init; }   // custom fields, written back byte for byte
+   }
+
+   [JsonLiteStringEnum] public enum Status { Open, [JsonLiteName("on-hold")] OnHold }
+   ```
+
+   See [supported shapes](supported-shapes.md#attributes) and [dynamic values](dynamic-values.md).
+
+5. Refusals. Malformed JSON, a token of the wrong type, `null` for a value type, a missing `required` member and an
+   unknown enum name all throw `JsonException` (json.lite's own refusals are `JsonLiteException`, which derives from it;
+   malformed input is the reader's own `JsonException`, so catch `JsonException`). A string that is not valid UTF-8 is
+   refused the same way.
 
 What is written: property names in camelCase (or as declared, see [build properties](build-properties.md)), in
 declaration order, derived members before base members, with `null` written for null members. Dictionary keys are

@@ -26,6 +26,7 @@ static string FindRoot()
 static class Package
 {
     const string Id = "Neemle.JsonLite";
+    const string RepositoryUrl = "https://github.com/neemle/json.lite";
 
     static readonly string[] Required =
     [
@@ -68,6 +69,15 @@ static class Package
             var metadata = nuspec.Root.Element(ns + "metadata")!;
             Check(failures, "VERSION", metadata.Element(ns + "version")?.Value == version, $"nuspec version {metadata.Element(ns + "version")?.Value}, expected {version}");
             Check(failures, "LICENSE", metadata.Element(ns + "license")?.Value == "MIT", "license expression MIT");
+            Check(failures, "AUTHORS", metadata.Element(ns + "authors")?.Value == "Neemle", $"authors {metadata.Element(ns + "authors")?.Value}, expected Neemle");
+            Check(failures, "README", metadata.Element(ns + "readme")?.Value == "README.md", "the package readme is README.md");
+            Check(failures, "PROJECT_URL", metadata.Element(ns + "projectUrl")?.Value == RepositoryUrl, $"projectUrl {metadata.Element(ns + "projectUrl")?.Value}, expected {RepositoryUrl}");
+            var repository = metadata.Element(ns + "repository");
+            Check(failures, "REPOSITORY", (string?)repository?.Attribute("type") == "git" && (string?)repository?.Attribute("url") == RepositoryUrl,
+                $"repository {(string?)repository?.Attribute("type")} {(string?)repository?.Attribute("url")}, expected git {RepositoryUrl}");
+            Check(failures, "DESCRIPTION", (metadata.Element(ns + "description")?.Value ?? "").Length > 40, "the package has a description");
+            Check(failures, "TAGS", (metadata.Element(ns + "tags")?.Value ?? "").Split(' ').Contains("json"), "the package is tagged json");
+            Check(failures, "RELEASE_NOTES", (metadata.Element(ns + "releaseNotes")?.Value ?? "").Contains("CHANGELOG", StringComparison.Ordinal), "the release notes point at the CHANGELOG");
             var dependencies = metadata.Descendants(ns + "dependency").ToList();
             Check(failures, "ONE_DEPENDENCY", dependencies.Count == 1, $"{dependencies.Count} declared dependency(ies), expected only Neemle.CSharpComposer");
             var dependency = dependencies.FirstOrDefault(d => (string?)d.Attribute("id") == "Neemle.CSharpComposer");
@@ -109,14 +119,17 @@ static class Package
                 </configuration>
                 """);
             File.WriteAllText(Path.Combine(work, "Directory.Build.props"), "<Project />");
-            var build = Exec(work, "dotnet", "build -c Release -warnaserror -nologo -v q");
+            var packages = Path.Combine(work, "packages");
+            var build = Exec(work, "dotnet", "build -c Release -warnaserror -nologo -v q", packages);
             Check(failures, "CONSUMER_BUILD", build.Code == 0, "the consumer builds with -warnaserror" + (build.Code == 0 ? "" : ":\n" + build.Output));
             if (build.Code != 0) return;
             var bin = Path.Combine(work, "bin/Release/net10.0");
             foreach (var forbidden in new[] { "Neemle.CSharpComposer.dll", "Neemle.JsonLite.Emit.dll", "Neemle.JsonLite.Generator.dll" })
                 Check(failures, "CONSUMER_OUTPUT", !File.Exists(Path.Combine(bin, forbidden)), forbidden + " is not copied into the consumer's output");
             Check(failures, "CONSUMER_RUNTIME", File.Exists(Path.Combine(bin, "Neemle.JsonLite.Runtime.dll")), "the runtime is in the consumer's output");
-            var run = Exec(work, "dotnet", Path.Combine(bin, "Consumer.dll"));
+            var restored = Directory.Exists(Path.Combine(packages, "neemle.jsonlite", version));
+            Check(failures, "CONSUMER_ISOLATED", restored, $"the consumer restored the packed package into its own folder {packages}, not a shared NuGet cache");
+            var run = Exec(work, "dotnet", Path.Combine(bin, "Consumer.dll"), packages);
             Check(failures, "CONSUMER_RUN", run.Code == 0 && run.Output.Contains("consumer ok", StringComparison.Ordinal), "the consumer runs: " + run.Output.Trim());
         }
         finally
@@ -125,9 +138,12 @@ static class Package
         }
     }
 
-    static (int Code, string Output) Exec(string directory, string file, string arguments)
+    // NUGET_PACKAGES outranks the globalPackagesFolder of nuget.config, so it is set for the child too: a shared cache that
+    // already holds this id and version from an earlier pack would otherwise be what the consumer builds against.
+    static (int Code, string Output) Exec(string directory, string file, string arguments, string packages)
     {
         var start = new ProcessStartInfo(file, arguments) { WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true };
+        start.Environment["NUGET_PACKAGES"] = packages;
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();

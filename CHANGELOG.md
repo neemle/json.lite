@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.1.0-pre.5 (proposed as 0.1.0: ready for release)
+
+This pre-release is the proposed first stable version. Cutting 0.1.0 from it changes the version and nothing else.
+
+- `JsonLiteValue`: an immutable JSON value of any shape (`Null`, `Bool`, `Number`, `String`, `Array`, `Object`). A number
+  keeps its text, an object its member order and repeated names, so a value is written back byte for byte as
+  System.Text.Json writes the `JsonElement` read from the same input. Typed accessors (`TryGetString`, `TryGetBool`,
+  `TryGetInt32`, `TryGetInt64`, `TryGetDouble`, `TryGetDecimal`, `TryGetNumberText`, the `Get…` forms, `this[int]`,
+  `this[string]`, `TryGetProperty`), factories and implicit conversions, and equality as `JsonElement.DeepEquals` decides
+  it. It can be a member, list item or dictionary value of any root, and its codec is built into the runtime. A string
+  holding invalid UTF-8 or a lone surrogate escape is refused, where `JsonElement` accepts it.
+- json.lite's own attributes, so a model needs no System.Text.Json attribute: `JsonLiteName` (members and enum members),
+  `JsonLiteIgnore` with `JsonLiteIgnoreCondition` (`Never`, `Always`, `WhenWritingNull`, `WhenWritingDefault`, as a named
+  or a constructor argument), `JsonLiteStringEnum`, `JsonLiteRequired`, `JsonLiteConstructor` and
+  `JsonLiteDisallowUnmapped`. The System.Text.Json attributes are still honoured; on one member json.lite's wins.
+- `JsonLiteRootAttributes` is documented and tested for attributes from an assembly json.lite does not reference, on
+  properties, fields and constructor parameters: the attribute is matched by its full name.
+- A string or property name that is not valid UTF-8, or holds a lone surrogate escape, is refused with a
+  `JsonLiteException` wherever System.Text.Json refuses it. It was an `InvalidOperationException` from the reader. A name
+  holding invalid UTF-8 bytes that matches no member is skipped, as System.Text.Json skips it.
+- Emitter contract version 3: the default `NameAttributes`, `IgnoreAttributes`, `StringEnumAttributes` and
+  `EnumMemberNameAttributes` start with json.lite's attributes, and their order is their precedence; `JsonLiteValue` is
+  planned as a primitive.
+- Package: release notes point at this file, the repository URL is published, and `PackCheck` checks the metadata and
+  restores its consumer into a package folder of its own.
+
 ## 0.1.0-pre.4
 
 - `DateOnly`, `TimeOnly` and `TimeSpan` are written and read as the strings System.Text.Json writes and reads: `yyyy-MM-dd`;

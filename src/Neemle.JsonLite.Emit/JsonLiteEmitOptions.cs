@@ -25,6 +25,9 @@ public sealed class JsonLiteEmitOptions
     public const string SystemTextJsonPropertyName = "System.Text.Json.Serialization.JsonPropertyNameAttribute";
     public const string SystemTextJsonIgnore = "System.Text.Json.Serialization.JsonIgnoreAttribute";
     public const string SystemTextJsonEnumMemberName = "System.Text.Json.Serialization.JsonStringEnumMemberNameAttribute";
+    public const string JsonLiteName = "Neemle.JsonLite.JsonLiteNameAttribute";
+    public const string JsonLiteIgnore = "Neemle.JsonLite.JsonLiteIgnoreAttribute";
+    public const string JsonLiteStringEnum = "Neemle.JsonLite.JsonLiteStringEnumAttribute";
 
     public static JsonLiteEmitOptions Default { get; } = new();
 
@@ -32,13 +35,13 @@ public sealed class JsonLiteEmitOptions
 
     public JsonLiteEnumStyle EnumStyle { get; init; } = JsonLiteEnumStyle.Number;
 
-    public ImmutableArray<string> NameAttributes { get; init; } = ImmutableArray.Create(SystemTextJsonPropertyName);
+    public ImmutableArray<string> NameAttributes { get; init; } = ImmutableArray.Create(JsonLiteName, SystemTextJsonPropertyName);
 
-    public ImmutableArray<string> IgnoreAttributes { get; init; } = ImmutableArray.Create(SystemTextJsonIgnore);
+    public ImmutableArray<string> IgnoreAttributes { get; init; } = ImmutableArray.Create(JsonLiteIgnore, SystemTextJsonIgnore);
 
-    public ImmutableArray<string> StringEnumAttributes { get; init; } = ImmutableArray<string>.Empty;
+    public ImmutableArray<string> StringEnumAttributes { get; init; } = ImmutableArray.Create(JsonLiteStringEnum);
 
-    public ImmutableArray<string> EnumMemberNameAttributes { get; init; } = ImmutableArray.Create(SystemTextJsonEnumMemberName);
+    public ImmutableArray<string> EnumMemberNameAttributes { get; init; } = ImmutableArray.Create(JsonLiteName, SystemTextJsonEnumMemberName);
 
     public bool HonorJsonConverterAttribute { get; init; } = true;
 
