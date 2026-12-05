@@ -45,7 +45,7 @@ internal sealed class Planner
     // every level, so the cycle guard below never meets one twice: these two limits end such a walk, whatever its shape.
     private const int MaxDepth = 64;
     private const int MaxParts = 256;
-    private const int ShownCharacters = 96;
+    private const int ShownCharacters = 64;
 
     private readonly Compilation compilation;
     private readonly JsonLiteEmitOptions options;
@@ -101,7 +101,6 @@ internal sealed class Planner
     private string? Visit(ITypeSymbol type, bool stringEnum, Location? site, string via)
     {
         cancellation.ThrowIfCancellationRequested();
-        if (stopped) return null;
         type = Strip(type);
         if (building.Count >= MaxDepth || Exceeds(type)) return Stop(type, site, via);
         var display = Display(type);
@@ -128,15 +127,15 @@ internal sealed class Planner
         return shape?.Id;
     }
 
-    // The plan is an error plan from here on (the build fails on it), so the walk ends for good: where it is cut depends on
-    // where the walk stood, and a shape cached from that must not be read by a later root.
+    // The plan is an error plan from here on (the build fails on it), so the walk ends for good: every object it was inside
+    // returns without a shape, no later member or root is looked at, and no shape cut where the walk stood is cached for
+    // a later root to read.
     private string? Stop(ITypeSymbol type, Location? site, string via)
     {
         stopped = true;
         Report(JsonLiteDiagnostics.UnsupportedType, site, Shown(type.ToDisplayString(Format)), Shown(via),
-            $"the type graph is nested more than {MaxDepth} types deep, or a type in it has more than {MaxParts} parts. An expanding "
-            + "generic type, such as Node<T> holding Node<List<T>>, is a new closed type at every level and never ends. Planning stops "
-            + $"here; use a shape that does not expand (names are cut to {ShownCharacters} characters)");
+            $"the type graph is nested more than {MaxDepth} types deep or has a type of more than {MaxParts} parts; an expanding generic "
+            + $"type (Node<T> holding Node<List<T>>) is a new closed type at every level and never ends. Planning stops here (names are cut to {ShownCharacters} characters)");
         return null;
     }
 
@@ -275,6 +274,13 @@ internal sealed class Planner
                 if (!getter && !setter) continue;
                 if (!getter)
                 {
+                    // Not reached through Visit, and an inherited member's type is the base type's argument substituted along the
+                    // base chain, which can be far larger than any type that was visited: the part limit holds here as well.
+                    if (Exceeds(property.Type))
+                    {
+                        Stop(property.Type, property.Locations.FirstOrDefault(), display + "." + property.Name);
+                        return null;
+                    }
                     Report(JsonLiteDiagnostics.UnsupportedType, property, Display(property.Type), display + "." + property.Name,
                         "a member with a setter and no public getter is not supported");
                     continue;
@@ -282,6 +288,7 @@ internal sealed class Planner
                 CheckUnsupportedAttributes(property, attributes, display + "." + property.Name);
                 var memberString = MarksStringEnum(attributes);
                 var typeId = Visit(property.Type, memberString, property.Locations.FirstOrDefault(), display + "." + property.Name);
+                if (stopped) return null;
                 if (typeId is null) continue;
                 var assign = !setter ? Assign.None : property.SetMethod!.IsInitOnly ? Assign.Init : Assign.Setter;
                 var whenNotNull = ignore == IgnoreKind.WhenWritingNull && CanBeNull(property.Type);

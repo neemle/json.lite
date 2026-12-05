@@ -122,7 +122,7 @@ public sealed partial class GeneratorTests
         var compilation = Compile(ProbeShape);
         var plan = PlanBounded(compilation, "Probe.Root");
         EndsWithOneDiagnostic(plan.Diagnostics);
-        Assert.Contains("global::Probe.Root", plan.RegisteredTypes);
+        Assert.Empty(plan.RegisteredTypes);
     }
 
     [Theory]
@@ -166,7 +166,8 @@ public sealed partial class GeneratorTests
         var run = RunBounded(source.ToString());
         Assert.True(run.Error is null, run.Error?.ToString());
         Assert.Equal(reported, run.Diagnostics.Count(d => d.Id == "JSONLITE001"));
-        CodeText.Contains("JsonCodec<global::C0>.Register", run.Text);
+        if (reported == 0) CodeText.Contains("JsonCodec<global::C0>.Register", run.Text);
+        else Assert.Equal("", run.Text);
     }
 
     [Theory]
@@ -186,7 +187,8 @@ public sealed partial class GeneratorTests
         var run = RunBounded(source.ToString());
         Assert.True(run.Error is null, run.Error?.ToString());
         Assert.Equal(reported, run.Diagnostics.Count(d => d.Id == "JSONLITE001"));
-        CodeText.Contains("JsonCodec<global::N0<int>>.Register", run.Text);
+        if (reported == 0) CodeText.Contains("JsonCodec<global::N0<int>>.Register", run.Text);
+        else Assert.Equal("", run.Text);
     }
 
     [Fact]
@@ -199,12 +201,10 @@ public sealed partial class GeneratorTests
             """);
         var before = PlanBounded(compilation, "Plain", "Holder");
         EndsWithOneDiagnostic(before.Diagnostics);
-        Assert.Contains("global::Plain", before.RegisteredTypes);
-        Assert.Contains("global::Holder", before.RegisteredTypes);
+        Assert.Equal(new[] { "global::Plain" }, before.RegisteredTypes.ToArray());
 
         var after = PlanBounded(compilation, "Holder", "Plain");
         EndsWithOneDiagnostic(after.Diagnostics);
-        Assert.Contains("global::Holder", after.RegisteredTypes);
-        Assert.DoesNotContain("global::Plain", after.RegisteredTypes);
+        Assert.Empty(after.RegisteredTypes);
     }
 }
