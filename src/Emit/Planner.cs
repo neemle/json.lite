@@ -88,6 +88,13 @@ internal sealed class Planner
 
     private void Root(ITypeSymbol root)
     {
+        // JsonLiteEmitter.Plan takes any type symbol, so a root may be a constructed type far larger than its source text (a
+        // base type of a chain of generic bases): it is measured before anything walks or formats it.
+        if (Exceeds(root))
+        {
+            Stop(root, root.Locations.FirstOrDefault(), "a root");
+            return;
+        }
         if (ContainsTypeParameter(root))
         {
             Report(JsonLiteDiagnostics.InvalidRoot, root, Display(root), "it is an open generic type; name a closed one such as typeof(Box<int>)");
@@ -133,15 +140,25 @@ internal sealed class Planner
     private string? Stop(ITypeSymbol type, Location? site, string via)
     {
         stopped = true;
-        Report(JsonLiteDiagnostics.UnsupportedType, site, Shown(type.ToDisplayString(Format)), Shown(via),
+        Report(JsonLiteDiagnostics.UnsupportedType, site, Shown(Brief(type)), Shown(via),
             $"the type graph is nested more than {MaxDepth} types deep or has a type of more than {MaxParts} parts; an expanding generic "
             + $"type (Node<T> holding Node<List<T>>) is a new closed type at every level and never ends. Planning stops here (names are cut to {ShownCharacters} characters)");
         return null;
     }
 
+    // A name for the rejected type that is not built from the whole type: the type may be exponentially larger than its source
+    // (a base type or an inherited member type is an argument substituted along a chain), and formatting it whole is the very
+    // work the part limit is there to avoid. A generic type is named by its definition, an array by its element's.
+    private static string Brief(ITypeSymbol type) => type switch
+    {
+        IArrayTypeSymbol array => Brief(array.ElementType) + "[]",
+        INamedTypeSymbol named => named.OriginalDefinition.ToDisplayString(Format),
+        _ => type.TypeKind.ToString(),
+    };
+
     private static string Shown(string text) => new(text.Take(ShownCharacters).ToArray());
 
-    // The number of parts of a type (itself, its type arguments, its element type and its containing types) is counted with
+    // The number of parts of a type (itself, its type arguments, its element or pointed-at type and its containing types) is counted with
     // an early exit: the display of a type that doubles at every level must not be built before it is known to be small.
     private static bool Exceeds(ITypeSymbol type)
     {
@@ -153,6 +170,7 @@ internal sealed class Planner
             var part = pending.Pop();
             if (++count > MaxParts) return true;
             if (part is IArrayTypeSymbol array) pending.Push(array.ElementType);
+            else if (part is IPointerTypeSymbol pointer) pending.Push(pointer.PointedAtType);
             else if (part is INamedTypeSymbol named)
             {
                 foreach (var argument in named.TypeArguments) pending.Push(argument);

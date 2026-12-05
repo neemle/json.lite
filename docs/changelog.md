@@ -9,7 +9,7 @@
   `JsonLiteEmitter.Plan(...).RegisteredTypes` that killed the host). Every level is a new closed type, which the cycle guard
   (the same closed type met again) never saw twice. The walk now stops at 64 types deep or at a type of more than 256 parts,
   reports JSONLITE001 (an expanding generic type has no finite set of codecs, so it is not treated as its definition),
-  and plans nothing more: a root planned before it keeps its codec in the plan, the root it stopped in and every later root or member is not planned (a setter-only member whose inherited type is that large is cut the same way). Finite
+  and plans nothing more: a root planned before it keeps its codec in the plan, the root it stopped in and every later root or member is not planned (a setter-only member whose inherited type is that large, and a root handed to `JsonLiteEmitter.Plan` that is that large, are cut the same way). The diagnostic names the type by its generic definition, never by formatting the whole type, which can be exponentially larger than the source that names it (a chain of generic base types). Finite
   generic graphs are unchanged (`Box<Box<int>>`, `Tree<T>` with a list of `Tree<T>`), as is any graph nested less than 64
   types deep. A graph nested more deeply than that is now reported as well, whether or not it ends.
 - A configured ignore attribute (`JsonLiteIgnoreAttributes`) whose `Condition` is an array no longer makes the generator

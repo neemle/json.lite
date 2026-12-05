@@ -191,6 +191,58 @@ public sealed partial class GeneratorTests
         else Assert.Equal("", run.Text);
     }
 
+    // D0<int> derives from D1<Pair<int, int>>, which derives from D2<Pair<Pair<int, int>, Pair<int, int>>>, and so on: a
+    // base type, and the type of a member inherited through the chain, is the argument substituted at every step, so it is
+    // exponentially larger than the source text that names it.
+    private static string DoublingBases(int levels, string lastMember)
+    {
+        var source = new StringBuilder("public sealed class Pair<A, B> { }\n");
+        for (var i = 0; i < levels; i++) source.Append($"public class D{i}<T> : D{i + 1}<Pair<T, T>> {{ }}\n");
+        source.Append($"public class D{levels}<T> {{ {lastMember} }}\npublic sealed class Root : D0<int> {{ }}\n");
+        return source.ToString();
+    }
+
+    [Fact]
+    public void A_huge_constructed_root_handed_to_Plan_is_cut_before_it_is_walked_or_formatted()
+    {
+        const int levels = 17;
+        var compilation = Compile(DoublingBases(levels, "public T Value { get; set; }"));
+        var (result, error) = Bounded(token =>
+        {
+            // The root is the last base type, an argument of 2^17 parts. Its symbols are built before the planner is measured.
+            var huge = Type(compilation, "Root").BaseType!;
+            while (huge.BaseType is { SpecialType: not SpecialType.System_Object } next) huge = next;
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var plan = JsonLiteEmitter.Plan(compilation, new ITypeSymbol[] { huge }, JsonLiteEmitOptions.Default, token);
+            return (plan, Allocated: GC.GetAllocatedBytesForCurrentThread() - before);
+        });
+        Assert.True(error is null, error?.ToString());
+        Assert.True(result.Allocated < 2_000_000, $"the planner allocated {result.Allocated} bytes");
+        EndsWithOneDiagnostic(result.plan!.Diagnostics);
+        Assert.Contains("global::D17<T>", result.plan.Diagnostics[0].GetMessage());
+        Assert.Empty(result.plan.RegisteredTypes);
+    }
+
+    [Fact]
+    public void An_inherited_array_type_that_is_cut_is_named_by_its_element_definition()
+    {
+        var plan = PlanBounded(Compile(DoublingBases(12, "public T[] Value { set { } }")), "Root");
+        EndsWithOneDiagnostic(plan.Diagnostics);
+        Assert.Contains("'global::Pair<A, B>[]'", plan.Diagnostics[0].GetMessage());
+    }
+
+    [Fact]
+    public void A_pointer_met_at_the_depth_limit_is_cut_and_named_by_its_kind()
+    {
+        var source = new StringBuilder();
+        for (var i = 0; i < 63; i++)
+            source.Append($"public sealed class C{i} {{ public C{i + 1}? Next {{ get; set; }} }}\n");
+        source.Append("public unsafe sealed class C63 { public int* P { get; set; } }\n");
+        var plan = PlanBounded(Compile(source.ToString(), allowUnsafe: true), "C0");
+        EndsWithOneDiagnostic(plan.Diagnostics);
+        Assert.Contains("'Pointer'", plan.Diagnostics[0].GetMessage());
+    }
+
     [Fact]
     public void Planning_stops_at_the_limit_so_the_order_of_the_roots_decides_what_is_planned()
     {
