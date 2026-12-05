@@ -1,4 +1,4 @@
-// Provenance: item JSON-4 (rebuilt on bug/JSON-2-slot-policy), pass FULL, round 1 (a reviewer-proposed test, placed unchanged; only its path is project layout).
+// Provenance: item JSON-4 (rebuilt on bug/JSON-2-slot-policy), pass FULL, round 1 (a reviewer-proposed test, placed unchanged; only its path is project layout). Later change for hosted CI: its wall-clock guard is the shared FanGuard instead of the literal 8 seconds (nothing it asserts changed).
 using System;
 using System.Linq;
 using Microsoft.CodeAnalysis;
@@ -29,7 +29,7 @@ public sealed partial class GeneratorTests
             .Select(i => (ITypeSymbol)Type(compilation, "C" + i));
 
         var (plan, allocated, elapsed) =
-            PlanSymbols(compilation, TimeSpan.FromSeconds(8), roots);
+            PlanSymbols(compilation, FanGuard, roots);
 
         // 8,190 classes + int + Tone = 8,192 distinct closed types.
         // Tone needs two codec shapes, but remains one closed type.
