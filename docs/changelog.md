@@ -2,7 +2,7 @@
 
 # Changelog
 
-## Unreleased
+## 0.1.1
 
 - The planner no longer expands without end, or overflows the stack, on a generic type that holds itself with a growing
   argument (`Node<T>` holding `Node<List<T>>`, used as `Node<int>`). Every level is a new closed type, which the cycle guard
