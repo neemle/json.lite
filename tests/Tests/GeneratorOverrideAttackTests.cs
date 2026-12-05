@@ -173,4 +173,60 @@ public sealed partial class GeneratorTests
             d => d.Severity != Microsoft.CodeAnalysis.DiagnosticSeverity.Error), Errors(run));
         CodeText.DoesNotContain("int a0 = m0;", run.Text);
     }
+
+    // Provenance (JSON-2 slot policy, FULL, round 2): proposed in the cross-agent attack review, placed unchanged.
+    [Fact]
+    public void Ignored_field_hiding_an_unignored_override_is_not_accessed()
+    {
+        const string source = """
+            [assembly: Neemle.JsonLite.JsonLiteRoot(typeof(App.Leaf))]
+            namespace App;
+
+            public class Base
+            {
+                [System.Text.Json.Serialization.JsonIgnore]
+                public virtual int Secret { get; set; }
+            }
+
+            public class Middle : Base
+            {
+                [Neemle.JsonLite.JsonLiteIgnore(
+                    Neemle.JsonLite.JsonLiteIgnoreCondition.Never)]
+                public override int Secret { get; set; }
+            }
+
+            public sealed class Leaf : Middle
+            {
+                [System.Text.Json.Serialization.JsonIgnore]
+                public new int Secret;
+            }
+            """;
+
+        var run = Run(source);
+        Assert.Null(run.Exception);
+
+        // Rejecting the shape is also safe.
+        if (run.Diagnostics.Any(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error))
+            return;
+
+        Assert.True(run.Output.GetDiagnostics().All(
+            d => d.Severity != Microsoft.CodeAnalysis.DiagnosticSeverity.Error),
+            Errors(run));
+
+        var field = run.Output.GetTypeByMetadataName("App.Leaf")!
+            .GetMembers("Secret")
+            .OfType<Microsoft.CodeAnalysis.IFieldSymbol>()
+            .Single();
+
+        foreach (var tree in run.Output.SyntaxTrees.Skip(1))
+        {
+            var model = run.Output.GetSemanticModel(tree);
+            var accesses = tree.GetRoot().DescendantNodes()
+                .OfType<Microsoft.CodeAnalysis.CSharp.Syntax.MemberAccessExpressionSyntax>();
+
+            Assert.DoesNotContain(accesses, access =>
+                Microsoft.CodeAnalysis.SymbolEqualityComparer.Default.Equals(
+                    model.GetSymbolInfo(access).Symbol, field));
+        }
+    }
 }

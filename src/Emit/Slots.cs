@@ -19,7 +19,8 @@ internal enum IgnoreKind
 
 // Whether a property slot takes part in the codec. Excluded: left out of the codec, write and read, but its JSON name and
 // position are still taken and a constructor parameter bound to it receives a default. Serialized: written and, when it has
-// a public setter, read. Unsupported: not serialized and nothing is reserved for it (reported, or not public at all).
+// a public setter, read. Unsupported: not serialized and nothing is reserved for it (reported, or not public at all, or
+// hidden by another member of a more derived type that the generated code would reach by the same name instead).
 internal enum Inclusion
 {
     Excluded,
@@ -67,9 +68,21 @@ internal sealed partial class Planner
             // Every declaration is read, so an ignore attribute that cannot be read is reported wherever it is written.
             var ignore = declarations.Select(d => Ignore(d.GetAttributes(), d, display)).ToList().FirstOrDefault(kind => kind is not null)
                 ?? IgnoreKind.None;
-            slots.Add(new PropertySlot(root.Name, root, declarations[0], root.GetAttributes(), ignore, Include(root, ignore, display)));
+            var inclusion = IsHidden(type, declarations[0]) ? Inclusion.Unsupported : Include(root, ignore, display);
+            slots.Add(new PropertySlot(root.Name, root, declarations[0], root.GetAttributes(), ignore, inclusion));
         }
         return slots;
+    }
+
+    // The generated code reads and writes a member by its name on a value of the type, so a member of that name in a more
+    // derived type than the slot's declaration (a field, a method, a nested type, a non-public property) that the generated
+    // code can reach would be bound instead of the property. The property is then out of reach and is not serialized.
+    private bool IsHidden(INamedTypeSymbol type, IPropertySymbol declaration)
+    {
+        for (var current = type; !SymbolEqualityComparer.Default.Equals(current, declaration.ContainingType); current = current.BaseType!)
+            if (current.GetMembers(declaration.Name).Any(m => !m.IsOverride && compilation.IsSymbolAccessibleWithin(m, compilation.Assembly)))
+                return true;
+        return false;
     }
 
     private static IPropertySymbol RootOf(IPropertySymbol property)

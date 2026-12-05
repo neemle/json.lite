@@ -175,4 +175,25 @@ public sealed partial class GeneratorTests
         Assert.Contains(run.Diagnostics, d => d.Id == "JSONLITE001");
         Assert.Contains(run.Diagnostics, d => d.Id == "JSONLITE003" && d.GetMessage().Contains("matches no serialized property"));
     }
+
+    // A member of a more derived type that the generated code reaches by the same name takes the property's place, so the
+    // property is out of reach and not serialized; one the generated code cannot reach hides nothing.
+    [Theory]
+    [InlineData("public new string P = \"f\";", false)]
+    [InlineData("internal new string P => \"i\";", false)]
+    [InlineData("public new string P() => \"m\";", false)]
+    [InlineData("public new class P { }", false)]
+    [InlineData("private new string P = \"x\";", true)]
+    [InlineData("protected new string P = \"x\";", true)]
+    public void A_property_hidden_by_a_member_the_generated_code_reaches_is_not_serialized(string hider, bool stillSerialized)
+    {
+        var run = Run("[assembly: Neemle.JsonLite.JsonLiteRoot(typeof(App.Leaf))]\nnamespace App; public class Base { public int P { get; set; } public int B { get; set; } } "
+            + "public class Middle : Base { } public sealed class Leaf : Middle { " + hider + " public int N { get; set; } }");
+        Assert.Null(run.Exception);
+        Assert.Empty(run.Diagnostics);
+        Assert.True(run.Output.GetDiagnostics().All(d => d.Severity != DiagnosticSeverity.Error), Errors(run));
+        if (stillSerialized) CodeText.Contains("WritePropertyName(\"p\")", run.Text);
+        else CodeText.DoesNotContain("WritePropertyName(\"p\")", run.Text);
+        CodeText.Contains("WritePropertyName(\"b\")", run.Text);
+    }
 }
