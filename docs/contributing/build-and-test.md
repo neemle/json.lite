@@ -43,6 +43,10 @@ and a namespace follows its folder, which the build enforces (IDE0130 is an erro
 
 ## Good to know
 
+- `src/Emit` reads an attribute argument only through `AttributeArguments.TryRead`: `BannedSymbols.txt` bans
+  `TypedConstant.Value` and `.Values` (Microsoft.CodeAnalysis.BannedApiAnalyzers, rule RS0030, an error under `-warnaserror`)
+  and the one `#pragma warning disable RS0030` is inside `TryRead`. Roslyn throws when an array argument is read as a
+  value. The ban sees statically bound accesses only.
 - Dependencies restore from committed `packages.lock.json` files. After changing a package reference, run
   `dotnet restore` without `--locked-mode` and commit the updated lock files.
 - Pack renders `src/PackageAssets/icon.svg` to PNG in a pinned Alpine image (NuGet takes only PNG), so packing needs
