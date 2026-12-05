@@ -53,8 +53,12 @@ Cancellation is not a limit: `OperationCanceledException` propagates.
   by its element and at most 64 ranks, never by formatting it whole.
 
 The one thing these do not bound is work that a type does without visiting a type: a member loop is as long as the member list
-of the type, and the bases of a type are read by name and attributes only (no type argument is walked, a type that is walked
-is admitted first).
+of the type, and the chain of bases of a type is walked once to collect the declared members and once per slot to look for
+a hiding member, so that work is the length of the chain (source text) times the number of slots. The constructed base types
+on the chain are not admitted: their declared members are read, but the planner walks and formats no type argument of a base
+(a member type is admitted before anything reads it). A base chain whose type arguments double at each level
+(`D0<T> : D1<Pair<T, T>>`) was measured at 400 levels: about 80 ms and 2 MB, and 800 levels about 270 ms and 8 MB, so the
+cost follows the length of the chain and not the size of the constructed types (`A_chain_of_generic_bases_that_doubles_its_type_argument_costs_work_by_its_length`).
 
 ## Testing a limit
 

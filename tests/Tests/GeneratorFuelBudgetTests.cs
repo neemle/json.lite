@@ -192,6 +192,30 @@ public sealed partial class GeneratorTests
         Assert.True(allocated < 100_000, $"the planner allocated {allocated} bytes");
     }
 
+    // Added in round 4 of the review, when a reviewer proposed that these bases must be refused; they are not (a constructed
+    // base is never walked, so the work follows the length of the chain), and a member typed by the huge argument is refused
+    // by its own admission.
+    [Theory]
+    [InlineData("public int P { get; set; }", false)]
+    [InlineData("public T P { get; set; }", true)]
+    public void A_chain_of_generic_bases_that_doubles_its_type_argument_costs_work_by_its_length(string member, bool exhausted)
+    {
+        const int levels = 400;
+        var source = new System.Text.StringBuilder("public sealed class Pair<A, B> { }\n");
+        for (var i = 0; i < levels; i++) source.AppendLine($"public class D{i}<T> : D{i + 1}<Pair<T, T>> {{ }}");
+        source.AppendLine($"public class D{levels}<T> {{ {member} }}");
+        source.AppendLine("public sealed class Root : D0<int> { }");
+        var compilation = Compile(source.ToString());
+        var (plan, allocated, _) = PlanSymbols(compilation, Guard, new[] { (ITypeSymbol)Type(compilation, "Root") });
+        if (exhausted) ExhaustedWithOneDiagnostic(plan, "more than 256 parts");
+        else
+        {
+            Assert.Empty(plan.Diagnostics);
+            Assert.NotEmpty(plan.Types);
+        }
+        Assert.True(allocated < 16_000_000, $"the planner allocated {allocated} bytes");
+    }
+
     [Fact]
     public void An_exhausted_plan_emits_nothing_even_when_a_cycle_was_interrupted()
     {
