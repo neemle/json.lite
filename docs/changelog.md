@@ -4,6 +4,26 @@
 
 ## Unreleased
 
+- The planner no longer expands without end, or overflows the stack, on a generic type that holds itself with a growing
+  argument (`Node<T>` holding `Node<List<T>>`, used as `Node<int>`). Every level is a new closed type, which the cycle guard
+  (the same closed type met again) never saw twice: a generator run never finished, and `JsonLiteEmitter.Plan(...)`
+  overflowed the stack and killed the host. A wide fan (`L0<T>` holding `L1<Pair<T, int>>` and `L1<Pair<T, long>>`, and so
+  on) is the same defect with every path shallow and every type small: it planned 2^(n+2) - 3 closed types, 262,141 at 16
+  levels in 17 seconds, and never ended past 18. The planner now has one choke point, `Planner.Admit`, which counts the
+  parts of every type it is given (type arguments, element, pointed-at and containing types, function pointer signatures,
+  by one walk without recursion) before anything formats, walks or caches it, and charges a planner-wide budget. It stops
+  at 64 types deep (cycles are resolved before the depth is looked at), at 256 parts in one closed type, at 8,192 distinct
+  closed types in one plan, and when the plan has measured 2,000,000 parts in all. Each is reported as JSONLITE001 (an
+  expanding generic has no finite set of codecs, so it is not treated as its definition), and a plan that reached a limit
+  generates nothing: it is an error plan, so no shape can name one that was abandoned, and what the root being planned had
+  reported is dropped with it. The name in the message is the generic definition (an array: its element's), never a whole
+  type, which can be exponentially larger than the source that names it. A root handed to `JsonLiteEmitter.Plan`, an
+  inherited setter-only member type and a function pointer signature are measured like every other type. Finite generic
+  graphs are unchanged (`Box<Box<int>>`, `Tree<T>` with a list of `Tree<T>`, a cycle of 64 types, a few thousand real
+  types); a graph beyond a limit is now reported whether or not it would end. `JsonLiteRoots.Collect` returns the roots in
+  declaration order (it sorted them by display name). The limits and the argument that planning ends are in
+  [the planner budget](contributing/planner-budget.md); ISymbol formatting is banned in `src/Emit` outside
+  `Admission.cs`.
 - An ignore attribute (`[JsonLiteIgnore]`, `[JsonIgnore]`, or one named by `JsonLiteIgnoreAttributes`) on an override of a
   virtual property is honoured. The codec used to read only the attributes of the virtual member, so an override marked
   `Always` was still written and still assigned from input (a value leak when the attribute was meant to keep a value off

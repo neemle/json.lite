@@ -61,12 +61,18 @@
   example `params int[]`) ignores the member always. A name attribute is read for a string as its first constructor
   argument and any other argument is not a name.
 - **Generic and nested generic types** such as `Outer<T>.Inner` and `Dictionary<string, Foo<Bar>>` are supported in
-  their closed forms.
+  their closed forms, and a generic type may hold itself (`Tree<T>` with a list of `Tree<T>`), another closed form of
+  itself (`Box<Box<int>>`) or a type that comes back to a type being built, however many types the cycle holds. A generic
+  type that holds itself with a growing argument, `Node<T>` holding `Node<List<T>>`, is not supported: it is a new
+  closed type at every level, and a codec is written per closed type. The planner has four limits, each reported as
+  JSONLITE001, and a plan that reaches one generates nothing: 64 types deep, 256 parts in one closed type, 8,192
+  distinct closed types in one plan, and 2,000,000 parts measured in all (see [the planner
+  budget](contributing/planner-budget.md)).
 
 ## Not supported (reported, never guessed)
 
 Interfaces, abstract types, `object`, delegates, tuples, multi-dimensional arrays, sets, dictionaries with non-string
-keys, `byte[]`, framework types (namespace `System`) not listed above, which are never expanded into their properties, polymorphism, extension data, number-handling and property-order attributes, custom converters. Each is a
+keys, `byte[]`, framework types (namespace `System`) not listed above, which are never expanded into their properties, polymorphism, extension data, number-handling and property-order attributes, custom converters, expanding generic types (`Node<T>` holding `Node<List<T>>`) and plans beyond the limits above. Each is a
 JSONLITE diagnostic at build time; see [diagnostics](diagnostics.md).
 
 ## Attributes

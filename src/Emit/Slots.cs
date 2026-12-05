@@ -51,8 +51,10 @@ internal sealed partial class Planner
     //     of its own: what it hides is no declaration of it;
     //   - every other attribute (name, required, string enum, unsupported) is read from the root declaration, as it was
     //     before overrides were looked at.
-    private List<PropertySlot> ResolveSlots(INamedTypeSymbol type, string display)
+    private List<PropertySlot> ResolveSlots(Sized sized)
     {
+        var type = (INamedTypeSymbol)sized.Type;
+        var display = sized.Display;
         var declared = new List<IPropertySymbol>();
         for (var current = type; current is not null && current.SpecialType != SpecialType.System_Object
              && current.SpecialType != SpecialType.System_ValueType; current = current.BaseType)
@@ -98,7 +100,8 @@ internal sealed partial class Planner
         var setter = root.SetMethod is { DeclaredAccessibility: Accessibility.Public };
         if (getter) return Inclusion.Serialized;
         if (setter)
-            Report(JsonLiteDiagnostics.UnsupportedType, root, Display(root.Type), display + "." + root.Name,
+            Report(JsonLiteDiagnostics.UnsupportedType, root.Locations.FirstOrDefault(),
+                Admit(root.Type, root.Locations.FirstOrDefault(), display + "." + root.Name).Display, display + "." + root.Name,
                 "a member with a setter and no public getter is not supported");
         return Inclusion.Unsupported;
     }

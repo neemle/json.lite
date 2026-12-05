@@ -11,5 +11,12 @@ internal static class CodeText
 
     public static void DoesNotContain(string expected, string text) => Assert.DoesNotContain(Squash(expected), Squash(text));
 
+    // The display string of a type as the planner names it, for tests that need the name of a root.
+    public static string Display(Microsoft.CodeAnalysis.ITypeSymbol type) => (type.IsReferenceType
+        ? type.WithNullableAnnotation(Microsoft.CodeAnalysis.NullableAnnotation.NotAnnotated) : type)
+        .ToDisplayString(Microsoft.CodeAnalysis.SymbolDisplayFormat.FullyQualifiedFormat.WithMiscellaneousOptions(
+            Microsoft.CodeAnalysis.SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers
+            | Microsoft.CodeAnalysis.SymbolDisplayMiscellaneousOptions.UseSpecialTypes));
+
     private static string Squash(string code) => Regex.Replace(code, @"\s+", "");
 }

@@ -4,3 +4,16 @@
 # RS0030 is an error under TreatWarningsAsErrors; the ban covers statically bound accesses in this project, not reflection.
 P:Microsoft.CodeAnalysis.TypedConstant.Value;Read an attribute argument with AttributeArguments.TryRead
 P:Microsoft.CodeAnalysis.TypedConstant.Values;Read an attribute argument with AttributeArguments.TryRead
+
+# A type is named, formatted or created as Sized only in Admission.cs: Planner.Admit counts its parts and charges the budget
+# first, and a rejected type is named by Planner.Brief, never formatted whole (a closed type can be exponentially larger than
+# the source that names it). The two formatting sites and the one call of Sized.Create there are the only suppressions.
+M:Neemle.JsonLite.Emit.Sized.Create(Microsoft.CodeAnalysis.ITypeSymbol,System.String);Create a Sized only in Planner.Admit
+M:Microsoft.CodeAnalysis.ISymbol.ToDisplayString(Microsoft.CodeAnalysis.SymbolDisplayFormat);Name a type through Planner.Admit (Sized.Display) or Planner.Brief
+M:Microsoft.CodeAnalysis.ITypeSymbol.ToDisplayString(Microsoft.CodeAnalysis.NullableFlowState,Microsoft.CodeAnalysis.SymbolDisplayFormat);Name a type through Planner.Admit (Sized.Display) or Planner.Brief
+M:Microsoft.CodeAnalysis.ISymbol.ToDisplayParts(Microsoft.CodeAnalysis.SymbolDisplayFormat);Name a type through Planner.Admit (Sized.Display) or Planner.Brief
+M:Microsoft.CodeAnalysis.ITypeSymbol.ToDisplayParts(Microsoft.CodeAnalysis.NullableFlowState,Microsoft.CodeAnalysis.SymbolDisplayFormat);Name a type through Planner.Admit (Sized.Display) or Planner.Brief
+M:Microsoft.CodeAnalysis.ISymbol.ToMinimalDisplayString(Microsoft.CodeAnalysis.SemanticModel,System.Int32,Microsoft.CodeAnalysis.SymbolDisplayFormat);Name a type through Planner.Admit (Sized.Display) or Planner.Brief
+M:Microsoft.CodeAnalysis.ITypeSymbol.ToMinimalDisplayString(Microsoft.CodeAnalysis.SemanticModel,Microsoft.CodeAnalysis.NullableFlowState,System.Int32,Microsoft.CodeAnalysis.SymbolDisplayFormat);Name a type through Planner.Admit (Sized.Display) or Planner.Brief
+M:Microsoft.CodeAnalysis.ISymbol.ToMinimalDisplayParts(Microsoft.CodeAnalysis.SemanticModel,System.Int32,Microsoft.CodeAnalysis.SymbolDisplayFormat);Name a type through Planner.Admit (Sized.Display) or Planner.Brief
+M:Microsoft.CodeAnalysis.ITypeSymbol.ToMinimalDisplayParts(Microsoft.CodeAnalysis.SemanticModel,Microsoft.CodeAnalysis.NullableFlowState,System.Int32,Microsoft.CodeAnalysis.SymbolDisplayFormat);Name a type through Planner.Admit (Sized.Display) or Planner.Brief

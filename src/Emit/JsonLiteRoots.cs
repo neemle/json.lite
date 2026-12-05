@@ -14,12 +14,15 @@ public static class JsonLiteRoots
     public static ImmutableArray<ITypeSymbol> Collect(Compilation compilation, IEnumerable<string> rootAttributeNames,
         CancellationToken cancellationToken = default)
     {
-        var found = new Dictionary<string, ITypeSymbol>(StringComparer.Ordinal);
+        // A root is kept once (the same type up to nullable annotation), in the order the compilation declares them: the roots
+        // are read from source, so a type is no larger than its text. The planner admits each one before it walks or names it.
+        var found = new List<ITypeSymbol>();
+        var seen = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
         void Add(ITypeSymbol type)
         {
             if (type.TypeKind == TypeKind.Error) return;
-            var key = Planner.Display(type);
-            if (!found.ContainsKey(key)) found[key] = Planner.Strip(type);
+            var stripped = Planner.Strip(type);
+            if (seen.Add(stripped)) found.Add(stripped);
         }
 
         foreach (var attribute in compilation.Assembly.GetAttributes())
@@ -31,7 +34,7 @@ public static class JsonLiteRoots
             .ToImmutableHashSet(StringComparer.Ordinal) ?? ImmutableHashSet<string>.Empty;
         Walk(compilation.Assembly.GlobalNamespace, names, Add, cancellationToken);
 
-        return found.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Value).ToImmutableArray();
+        return found.ToImmutableArray();
     }
 
     private static void Walk(INamespaceOrTypeSymbol container, ImmutableHashSet<string> names, Action<ITypeSymbol> add,
