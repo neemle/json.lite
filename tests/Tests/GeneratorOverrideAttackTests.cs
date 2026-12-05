@@ -109,4 +109,36 @@ public sealed partial class GeneratorTests
             string.Join("\n", errors.Select(e => e.ToString())) + "\n" + run.Text);
         CodeText.DoesNotContain("WritePropertyName(\"secret\")", run.Text);
     }
+
+    // Provenance (JSON-2, FULL, round 4): proposed in the cross-agent attack review, placed unchanged.
+    [Fact]
+    public void Ignored_parameter_with_explicit_null_default_selects_marked_constructor()
+    {
+        const string source = """
+            [assembly: Neemle.JsonLite.JsonLiteRoot(typeof(App.Reply))]
+            namespace App;
+
+            public sealed class Reply
+            {
+                [Neemle.JsonLite.JsonLiteConstructor]
+                public Reply(string? secret = null) { Secret = secret; }
+
+                public Reply(int other) { }
+
+                [Neemle.JsonLite.JsonLiteIgnore]
+                public string? Secret { get; set; }
+            }
+            """;
+
+        var run = Run(source);
+        Assert.Empty(run.Diagnostics);
+
+        var errors = run.Output.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToArray();
+
+        Assert.True(errors.Length == 0,
+            string.Join("\n", errors.Select(e => e.ToString())) + "\n" + run.Text);
+        CodeText.DoesNotContain("WritePropertyName(\"secret\")", run.Text);
+    }
 }

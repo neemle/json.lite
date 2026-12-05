@@ -86,4 +86,18 @@ public sealed partial class GeneratorTests
         var errors = run.Output.GetDiagnostics().Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error).ToList();
         Assert.True(errors.Count == 0, string.Join("\n", errors) + "\n" + run.Text);
     }
+
+    // An explicit null (or default) for the parameter of an ignored member is typed as well.
+    [Theory]
+    [InlineData("string?", "= null")]
+    [InlineData("int?", "= null")]
+    [InlineData("Pt", "= default")]
+    public void An_explicit_null_or_default_for_an_ignored_members_parameter_is_typed(string type, string initial)
+    {
+        var run = Run("[assembly: Neemle.JsonLite.JsonLiteRoot(typeof(App.R))]\nnamespace App; public struct Pt { public int X { get; set; } } public sealed class R { [Neemle.JsonLite.JsonLiteConstructor] public R(" + type + " s " + initial + ") { S = s; } public R(long other) { } "
+            + "[Neemle.JsonLite.JsonLiteIgnore] public " + type + " S { get; set; } }");
+        Assert.Empty(run.Diagnostics);
+        var errors = run.Output.GetDiagnostics().Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error).ToList();
+        Assert.True(errors.Count == 0, string.Join("\n", errors) + "\n" + run.Text);
+    }
 }
