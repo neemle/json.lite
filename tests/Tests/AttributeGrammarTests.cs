@@ -249,13 +249,17 @@ public sealed partial class GeneratorTests
         Assert.Contains("P:Microsoft.CodeAnalysis.TypedConstant.Value;", banned);
         Assert.Contains("P:Microsoft.CodeAnalysis.TypedConstant.Values;", banned);
 
+        // Only the repository's own configuration files, by name: a package cache can live inside the working directory (CI
+        // sets NUGET_PACKAGES there) and ships .editorconfig and .globalconfig files of its own, which are not ours.
         var root = Path.GetFullPath(Path.Combine(emit, "..", ".."));
-        foreach (var configuration in new[] { "Directory.Build.props", Path.Combine("src", "Directory.Build.props"), Path.Combine("src", "Emit", "Emit.csproj") })
-            Assert.DoesNotContain("RS0030", File.ReadAllText(Path.Combine(root, configuration)));
-        var configs = Directory.GetFiles(root, ".editorconfig", SearchOption.AllDirectories)
-            .Concat(Directory.GetFiles(root, ".globalconfig", SearchOption.AllDirectories))
-            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"));
-        Assert.All(configs, path => Assert.DoesNotContain("RS0030", File.ReadAllText(path)));
+        var configurations = new[]
+        {
+            "Directory.Build.props", Path.Combine("src", "Directory.Build.props"), Path.Combine("src", "Emit", "Emit.csproj"),
+            ".editorconfig", ".globalconfig", Path.Combine("src", ".editorconfig"), Path.Combine("src", ".globalconfig"),
+            Path.Combine("src", "Emit", ".editorconfig"), Path.Combine("src", "Emit", ".globalconfig"),
+        };
+        Assert.All(configurations.Select(name => Path.Combine(root, name)).Where(File.Exists),
+            path => Assert.DoesNotContain("RS0030", File.ReadAllText(path)));
 
         var suppressions = Directory.GetFiles(emit, "*.cs", SearchOption.AllDirectories)
             .Where(path => Path.GetRelativePath(emit, path).Split(Path.DirectorySeparatorChar)[0] is not ("bin" or "obj"))
