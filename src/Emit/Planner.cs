@@ -385,7 +385,10 @@ internal sealed class Planner
             Report(JsonLiteDiagnostics.UnsupportedAttribute, property, "Condition = " + condition.Kind, owner + "." + property.Name);
             return IgnoreKind.None;
         }
-        var text = condition.Type!.GetMembers().OfType<IFieldSymbol>().FirstOrDefault(f => Equals(f.ConstantValue, value))?.Name;
+        // Matched by the constant against the four conditions json.lite knows; another name for the same value (an alias
+        // declared first) does not hide one of them.
+        var text = condition.Type!.GetMembers().OfType<IFieldSymbol>()
+            .FirstOrDefault(f => (f.Name is "Always" or "Never" or "WhenWritingNull" or "WhenWritingDefault") && Equals(f.ConstantValue, value))?.Name;
         switch (text)
         {
             case "Always": return IgnoreKind.Always;
