@@ -47,12 +47,16 @@
   `Condition` of any other kind (an array, a type, an unresolved value) is reported as JSONLITE004 and the member is
   kept (on an override, planning goes on to the virtual member it overrides). Without a `Condition`, any other constructor argument is not read and the attribute ignores the member always.
 - **Generic and nested generic types** such as `Outer<T>.Inner` and `Dictionary<string, Foo<Bar>>` are supported in
-  their closed forms.
+  their closed forms, and a generic type may hold itself (`Tree<T>` with a list of `Tree<T>`) or another closed form of
+  itself (`Box<Box<int>>`). A generic type that holds itself with a growing argument, `Node<T>` holding
+  `Node<List<T>>`, is not supported: it is a new closed type at every level, and a codec is written per closed type.
+  It is reported as JSONLITE001 when the walk is nested more than 64 types deep or reaches a type of more than 256
+  parts, and planning stops there.
 
 ## Not supported (reported, never guessed)
 
 Interfaces, abstract types, `object`, delegates, tuples, multi-dimensional arrays, sets, dictionaries with non-string
-keys, `byte[]`, framework types (namespace `System`) not listed above, which are never expanded into their properties, polymorphism, extension data, number-handling and property-order attributes, custom converters. Each is a
+keys, `byte[]`, framework types (namespace `System`) not listed above, which are never expanded into their properties, polymorphism, extension data, number-handling and property-order attributes, custom converters, expanding generic types (`Node<T>` holding `Node<List<T>>`) and graphs nested more than 64 types deep. Each is a
 JSONLITE diagnostic at build time; see [diagnostics](diagnostics.md).
 
 ## Attributes

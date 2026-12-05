@@ -4,6 +4,14 @@
 
 ## Unreleased
 
+- A generic type that holds itself with a growing argument (`Node<T>` holding `Node<List<T>>`, used as `Node<int>`) no
+  longer makes the planner expand without end (a generator run that never finished, and a fatal stack overflow in
+  `JsonLiteEmitter.Plan(...).RegisteredTypes` that killed the host). Every level is a new closed type, which the cycle guard
+  (the same closed type met again) never saw twice. The walk now stops at 64 types deep or at a type of more than 256 parts,
+  reports JSONLITE001 (an expanding generic type has no finite set of codecs, so it is not treated as its definition),
+  and plans nothing more: a root planned before it keeps its codec in the plan, a root after it is not planned. Finite
+  generic graphs are unchanged (`Box<Box<int>>`, `Tree<T>` with a list of `Tree<T>`), as is any graph nested less than 64
+  types deep. A graph nested more deeply than that is now reported as well, whether or not it ends.
 - A configured ignore attribute (`JsonLiteIgnoreAttributes`) whose `Condition` is an array no longer makes the generator
   throw (`TypedConstant is an array`). A `Condition` that is an array, a type or a value that does not resolve is reported
   as JSONLITE004, on a property and on an override alike, and the member is kept (on an override, planning goes on to the

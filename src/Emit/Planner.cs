@@ -40,6 +40,13 @@ internal sealed class Planner
         "System.Text.Json.Serialization.JsonPropertyOrderAttribute", "System.Text.Json.Serialization.JsonIncludeAttribute",
         "System.Text.Json.Serialization.JsonObjectCreationHandlingAttribute");
 
+    // How far the walk may descend (System.Text.Json's reader stops at the same depth) and how many parts a closed type may
+    // have. A generic type that holds itself with a growing argument (Node<T> holding Node<List<T>>) is a new closed type at
+    // every level, so the cycle guard below never meets one twice: these two limits end such a walk, whatever its shape.
+    private const int MaxDepth = 64;
+    private const int MaxParts = 256;
+    private const int ShownCharacters = 96;
+
     private readonly Compilation compilation;
     private readonly JsonLiteEmitOptions options;
     private readonly CancellationToken cancellation;
@@ -47,6 +54,7 @@ internal sealed class Planner
     private readonly List<Diagnostic> diagnostics = new();
     private readonly HashSet<string> registered = new(StringComparer.Ordinal);
     private readonly HashSet<string> building = new(StringComparer.Ordinal);
+    private bool stopped;
 
     private Planner(Compilation compilation, JsonLiteEmitOptions options, CancellationToken cancellation)
     {
@@ -65,6 +73,7 @@ internal sealed class Planner
         foreach (var root in roots)
         {
             cancellation.ThrowIfCancellationRequested();
+            if (planner.stopped) break;
             planner.Root(root);
         }
         var types = planner.shapes.Values.Where(s => s is not null).Select(s => s! with { Register = planner.registered.Contains(s.Id) })
@@ -92,7 +101,9 @@ internal sealed class Planner
     private string? Visit(ITypeSymbol type, bool stringEnum, Location? site, string via)
     {
         cancellation.ThrowIfCancellationRequested();
+        if (stopped) return null;
         type = Strip(type);
+        if (building.Count >= MaxDepth || Exceeds(type)) return Stop(type, site, via);
         var display = Display(type);
         var enumAsString = false;
         if (type.TypeKind == TypeKind.Enum || IsNullableOf(type, out var inner) && inner.TypeKind == TypeKind.Enum)
@@ -115,6 +126,41 @@ internal sealed class Planner
             if (shape.Kind == ShapeKind.Object || typeLevelString == enumAsString) registered.Add(id);
         }
         return shape?.Id;
+    }
+
+    // The plan is an error plan from here on (the build fails on it), so the walk ends for good: where it is cut depends on
+    // where the walk stood, and a shape cached from that must not be read by a later root.
+    private string? Stop(ITypeSymbol type, Location? site, string via)
+    {
+        stopped = true;
+        Report(JsonLiteDiagnostics.UnsupportedType, site, Shown(type.ToDisplayString(Format)), Shown(via),
+            $"the type graph is nested more than {MaxDepth} types deep, or a type in it has more than {MaxParts} parts. An expanding "
+            + "generic type, such as Node<T> holding Node<List<T>>, is a new closed type at every level and never ends. Planning stops "
+            + $"here; use a shape that does not expand (names are cut to {ShownCharacters} characters)");
+        return null;
+    }
+
+    private static string Shown(string text) => new(text.Take(ShownCharacters).ToArray());
+
+    // The number of parts of a type (itself, its type arguments, its element type and its containing types) is counted with
+    // an early exit: the display of a type that doubles at every level must not be built before it is known to be small.
+    private static bool Exceeds(ITypeSymbol type)
+    {
+        var pending = new Stack<ITypeSymbol>();
+        pending.Push(type);
+        var count = 0;
+        while (pending.Count > 0)
+        {
+            var part = pending.Pop();
+            if (++count > MaxParts) return true;
+            if (part is IArrayTypeSymbol array) pending.Push(array.ElementType);
+            else if (part is INamedTypeSymbol named)
+            {
+                foreach (var argument in named.TypeArguments) pending.Push(argument);
+                if (named.ContainingType is { } outer) pending.Push(outer);
+            }
+        }
+        return false;
     }
 
     private TypeShape? Build(ITypeSymbol type, string id, string display, bool enumAsString, Location? site, string via)
