@@ -1,0 +1,75 @@
+// Provenance (JSON-2, FULL, round 1): proposed in the cross-agent attack review, placed unchanged apart from this header.
+// Round 1 also proposed a precedence test (a json.lite Never beside an always-ignore attribute on an override); it was
+// refused as an unstated contract (documented precedence), see the item's FULL disposition, and is not part of the suite.
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Xunit;
+
+namespace Neemle.JsonLite.Tests;
+
+public sealed partial class GeneratorTests
+{
+    [Fact]
+    public void Ignored_required_override_still_produces_compilable_codec()
+    {
+        const string source = """
+            [assembly: Neemle.JsonLite.JsonLiteRoot(typeof(App.Reply))]
+            namespace App;
+
+            public class Base
+            {
+                public required virtual string Secret { get; set; }
+            }
+
+            public sealed class Reply : Base
+            {
+                [Neemle.JsonLite.JsonLiteIgnore]
+                public required override string Secret { get; set; }
+            }
+            """;
+
+        var run = Run(source);
+        Assert.Empty(run.Diagnostics);
+        var errors = run.Output.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToArray();
+        Assert.True(errors.Length == 0,
+            string.Join("\n", errors.Select(e => e.ToString())) + "\n" + run.Text);
+        CodeText.DoesNotContain("WritePropertyName(\"secret\")", run.Text);
+    }
+
+    // Provenance (JSON-2, FULL, round 2): proposed in the cross-agent attack review, placed unchanged.
+    [Fact]
+    public void Ignored_required_override_is_not_assigned_when_constructor_sets_required_members()
+    {
+        const string source = """
+            [assembly: Neemle.JsonLite.JsonLiteRoot(typeof(App.Reply))]
+            namespace App;
+
+            public class Base
+            {
+                public required virtual string Secret { get; set; }
+            }
+
+            public sealed class Reply : Base
+            {
+                [System.Diagnostics.CodeAnalysis.SetsRequiredMembers]
+                public Reply() { }
+
+                [Neemle.JsonLite.JsonLiteIgnore]
+                public required override string Secret { get; set; } = "constructor-value";
+            }
+            """;
+
+        var run = Run(source);
+        Assert.Empty(run.Diagnostics);
+        var errors = run.Output.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToArray();
+        Assert.True(errors.Length == 0,
+            string.Join("\n", errors.Select(e => e.ToString())) + "\n" + run.Text);
+
+        CodeText.DoesNotContain("WritePropertyName(\"secret\")", run.Text);
+        CodeText.DoesNotContain("Secret = default!", run.Text);
+    }
+}

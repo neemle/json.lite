@@ -84,4 +84,5 @@ internal sealed record TypeShape(
     string AdapterWrite,
     string AdapterRead,
     bool Register,
-    bool DisallowUnmapped = false);
+    bool DisallowUnmapped = false,
+    Seq<string> IgnoredRequired = default);

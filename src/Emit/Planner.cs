@@ -19,6 +19,7 @@ internal sealed class Planner
     private const string StringEnumConverter = "System.Text.Json.Serialization.JsonStringEnumConverter";
     private const string JsonLiteRequired = "Neemle.JsonLite.JsonLiteRequiredAttribute";
     private const string JsonLiteConstructor = "Neemle.JsonLite.JsonLiteConstructorAttribute";
+    private const string SetsRequiredMembers = "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute";
     private const string JsonLiteDisallowUnmapped = "Neemle.JsonLite.JsonLiteDisallowUnmappedAttribute";
 
     private static readonly SymbolDisplayFormat Format = SymbolDisplayFormat.FullyQualifiedFormat
@@ -196,6 +197,7 @@ internal sealed class Planner
         var symbols = new List<IPropertySymbol>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var ignored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var ignoredRequired = new List<string>();
         var entries = new List<(string JsonName, int Member)>();
         for (var current = type; current is not null && current.SpecialType != SpecialType.System_Object
              && current.SpecialType != SpecialType.System_ValueType; current = current.BaseType)
@@ -203,12 +205,22 @@ internal sealed class Planner
             foreach (var property in current.GetMembers().OfType<IPropertySymbol>())
             {
                 if (property.IsStatic || property.IsIndexer || property.DeclaredAccessibility != Accessibility.Public) continue;
-                if (property.IsOverride || !seen.Add(property.Name)) continue;
+                // A name already claimed by a member nearer the most derived type (or hidden by a `new` one) is settled. An
+                // override is otherwise planned through the virtual member it overrides, so only an ignore attribute on the
+                // override itself decides here: the codec reads and writes through that member, and must leave out what its
+                // override leaves out.
+                if (property.IsOverride ? seen.Contains(property.Name) : !seen.Add(property.Name)) continue;
                 var attributes = property.GetAttributes();
                 var ignore = Ignore(attributes, property, display);
+                if (property.IsOverride)
+                {
+                    if (ignore != IgnoreKind.Always) continue;
+                    seen.Add(property.Name);
+                }
                 if (ignore == IgnoreKind.Always)
                 {
                     ignored.Add(property.Name);
+                    if (property.IsRequired) ignoredRequired.Add(property.Name);
                     entries.Add((JsonName(property, attributes), -1));
                     continue;
                 }
@@ -238,16 +250,16 @@ internal sealed class Planner
         var duplicates = members.GroupBy(m => m.JsonName, StringComparer.Ordinal).Where(g => g.Count() > 1);
         foreach (var duplicate in duplicates)
             Report(JsonLiteDiagnostics.DuplicateName, type, display, duplicate.Key);
-        if (!Constructor(type, display, members, symbols, ignored, site, out var parameters)) return null;
+        if (!Constructor(type, display, members, symbols, ignored, ignoredRequired, site, out var parameters)) return null;
         return Shape(id, display, ShapeKind.Object, type) with
         {
             Members = new Seq<MemberShape>(members), Parameters = new Seq<ParameterShape>(parameters),
-            DisallowUnmapped = DisallowsUnmapped(type),
+            DisallowUnmapped = DisallowsUnmapped(type), IgnoredRequired = new Seq<string>(ignoredRequired),
         };
     }
 
     private bool Constructor(INamedTypeSymbol type, string display, List<MemberShape> members, List<IPropertySymbol> symbols,
-        HashSet<string> ignored, Location? site, out List<ParameterShape> parameters)
+        HashSet<string> ignored, List<string> ignoredRequired, Location? site, out List<ParameterShape> parameters)
     {
         parameters = new List<ParameterShape>();
         var constructors = type.InstanceConstructors.Where(c => !c.IsImplicitlyDeclared || c.Parameters.Length == 0).ToList();
@@ -273,6 +285,8 @@ internal sealed class Planner
         }
         if (!compilation.IsSymbolAccessibleWithin(chosen, compilation.Assembly))
             return Fail(type, display, "the chosen constructor is not accessible to this assembly");
+        // A constructor that sets the required members leaves nothing for the initializer to set, ignored or not.
+        if (chosen.GetAttributes().Any(a => Is(a, SetsRequiredMembers))) ignoredRequired.Clear();
         foreach (var parameter in chosen.Parameters)
         {
             var index = symbols.FindIndex(p => string.Equals(p.Name, parameter.Name, StringComparison.OrdinalIgnoreCase));

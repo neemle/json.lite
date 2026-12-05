@@ -38,6 +38,11 @@
 - **Renaming and ignoring.** `[JsonLiteName]` or `[JsonPropertyName]`; `[JsonLiteIgnore]` or `[JsonIgnore]` (always), and
   with the condition `WhenWritingNull`, or `WhenWritingDefault` (left out when the value equals `default(T)`, compared with
   `EqualityComparer<T>.Default`; still read), or `Never`. Other attribute names can be added by build property.
+  An always-ignore attribute on an override of a virtual property leaves that member out of the type's object, written
+  and read, whatever the overridden member carries. A codec is planned for one type: a value handed to the codec of its
+  base type is written as that base type's object, with the base member's attributes.
+  A `required` member that is ignored is set to `default` in the object initializer (C# requires it to be set), and not
+  at all when the chosen constructor carries `[SetsRequiredMembers]`.
 - **Generic and nested generic types** such as `Outer<T>.Inner` and `Dictionary<string, Foo<Bar>>` are supported in
   their closed forms.
 

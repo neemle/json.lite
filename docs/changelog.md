@@ -2,6 +2,16 @@
 
 # Changelog
 
+## Unreleased
+
+- An always-ignore attribute (`[JsonLiteIgnore]`, `[JsonIgnore]`, or one named by `JsonLiteIgnoreAttributes`) on an
+  override of a virtual property is honoured. The codec used to read only the attributes of the virtual member, so the
+  override's value was still written and the member was still read, although the attribute marked it as left out. An
+  ignore attribute on an override that carries an unsupported condition is now reported as JSONLITE004, as on any other
+  property.
+- A `required` property that is ignored no longer breaks the generated codec (CS9035: the member was left out of the
+  object initializer). It is set to `default` there, unless the chosen constructor carries `[SetsRequiredMembers]`.
+
 ## 0.1.0
 
 - Pushing a `v*` tag publishes to NuGet after all CI gates pass. The tag supplies the package and assembly versions.

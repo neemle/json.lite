@@ -104,6 +104,8 @@ internal static class Samples
 
     internal static Derived Derived() => new() { BaseValue = 1, Shared = "s", DerivedValue = 2 };
 
+    internal static OverrideReply OverrideReply() => new();
+
     internal static Outer<int>.Inner Inner() => new() { Item = 7, Items = new List<int> { 1, 2, 3 } };
 
     internal static Outer<Box<string>> OuterBox() => new() { Value = new Box<string> { Content = "inside" } };

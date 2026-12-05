@@ -193,6 +193,9 @@ internal sealed class CodeWriter
         for (var i = 0; i < members.Count; i++)
             if (members[i].Assign == Assign.Init || members[i].MustInitialize && members[i].Assign != Assign.None)
                 initializer.Add(Cs.Assign(Cs.Id(members[i].ClrName), Cs.Id("m" + i)));
+        // A `required` member that is ignored is still required of the initializer, and nothing is read for it.
+        foreach (var name in shape.IgnoredRequired)
+            initializer.Add(Cs.Assign(Cs.Id(name), NullForgiving(new CsExpression(ExpressionKind.Default, "", Values<CsExpression>.Empty))));
         var creation = New(shape.Display, arguments);
         if (initializer.Count > 0)
             creation = creation with
