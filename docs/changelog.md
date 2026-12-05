@@ -4,6 +4,27 @@
 
 ## Unreleased
 
+- An ignore attribute (`[JsonLiteIgnore]`, `[JsonIgnore]`, or one named by `JsonLiteIgnoreAttributes`) on an override of a
+  virtual property is honoured. The codec used to read only the attributes of the virtual member, so an override marked
+  `Always` was still written and still assigned from input (a value leak when the attribute was meant to keep a value off
+  the wire). A property is now one slot across its base chain and the ignore attribute of the most derived declaration
+  that carries one decides: an `Always` on an override leaves the member out, a `Never` on an override keeps it, and a
+  declaration that carries none defers to its base declaration. See [supported shapes](supported-shapes.md). The name,
+  `required` and other attributes of a slot are still read from its root declaration.
+- A property that a more derived type hides with a field, a method, a nested type or a non-public property of the same name
+  that the generated code can reach is no longer written or read through that other member (it was bound by name); it is
+  left out of the codec. A constructor parameter binds to the property of exactly its name before one that differs only in
+  case, and several that differ only in case are reported as JSONLITE003.
+- The generated reader holds every constructor argument in a local of the parameter's own type and passes the local by name.
+  Before, an argument for a parameter bound to an ignored member was an untyped `default!` (or a bare `default`), so with
+  overloaded constructors the call was ambiguous (CS0121) or, for `int? p = 5` beside `int p`, bound to another constructor
+  than the chosen one without a word. The generated text of every object with a constructor changes (`new T(a0, a1)`
+  with the locals declared above it); what is read and written does not. A constructor parameter passed by reference
+  (`ref`, `in`, `out`) is now reported as JSONLITE003.
+- The object initializer is computed from the type: every `required` property or field of the type and its base types is
+  set, whether or not it is serialized (read, else `default`), so an ignored or unserialized required member no longer
+  breaks the generated code (CS9035). With a `[SetsRequiredMembers]` constructor a settable required member is no longer
+  set in the initializer (which overwrote what the constructor set) but assigned afterwards, when the input has it.
 - An attribute argument that is an array no longer makes the generator throw (`TypedConstant is an array`). The planner
   read arguments in several places and Roslyn throws when an array is read as a value; every argument is now read
   through one function that reads only a primitive, an enum value or a type of the expected type, and a banned-API

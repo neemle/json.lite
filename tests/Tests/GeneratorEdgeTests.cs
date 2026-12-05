@@ -161,7 +161,7 @@ public sealed partial class GeneratorTests
         foreach (var literal in new[] { "(char)('x')", "(float)(1.5F)", "(double)(2.5D)", "(decimal)(3.5M)", "(int)(5)",
                      "(global::App.Level)(1)", "\"t\"", "(long)(7)", "default!", "(int)(3)" })
             CodeText.Contains(literal, run.Text);
-        CodeText.Contains("new global::App.StjMarked(m0)", run.Text);
+        CodeText.Contains("new global::App.StjMarked(a0)", run.Text);
     }
 
     [Fact]
@@ -193,7 +193,7 @@ public sealed partial class GeneratorTests
             """;
         var run = Run(source);
         Assert.Empty(run.Diagnostics);
-        CodeText.Contains("new global::Odd(m0)", run.Text);
+        CodeText.Contains("new global::Odd(a0)", run.Text);
     }
 
     [Theory]

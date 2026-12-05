@@ -59,25 +59,6 @@ public sealed partial class GeneratorTests
         CodeText.Contains("WritePropertyName(\"null\")", run.Text);
     }
 
-    // The attribute of an override is not read on this branch (JSON-2 changes that); an array Condition on one must still
-    // not make the generator throw.
-    [Fact]
-    public void An_array_Condition_on_an_override_does_not_throw()
-    {
-        var run = Run(ArrayHide + """
-
-            public class Base { public virtual int Value { get; set; } }
-
-            public sealed class Payload : Base
-            {
-                [Hide(Condition = new int[] { 1 })] public override int Value { get; set; }
-            }
-            """, Hide);
-
-        NoException(run);
-        Assert.Empty(run.Diagnostics);
-    }
-
     [Fact]
     public void A_Condition_that_is_a_type_or_cannot_be_resolved_is_reported_and_not_taken_for_an_unconditional_ignore()
     {

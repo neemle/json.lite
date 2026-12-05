@@ -26,9 +26,14 @@
   public constructor (a record's copy constructor does not count). Each parameter binds to the property of the same name,
   ignoring case; a parameter's default value is used when its member is absent.
   A parameter bound to a `[JsonIgnore]` member receives its default value on read, as System.Text.Json passes it.
+  The generated reader holds every argument in a local of the parameter's own type and passes the local by name, so the call
+  binds to the chosen constructor and to no other overload. A parameter passed by reference (`ref`, `in`, `out`) is refused (JSONLITE003).
 - **Order.** Members are written in declaration order. A member whose JSON name an earlier `[JsonIgnore]` member also
   has is written in that member's place, as System.Text.Json writes it.
-- **`init` and `required`.** Set in the object initializer. A missing `required` member is refused.
+- **`init` and `required`.** Set in the object initializer. A missing `required` member is refused. Every `required` property
+  or field of the type and its base types is set there, whether or not it is serialized: from what is read for it, else to
+  `default`; except when the chosen constructor carries `[SetsRequiredMembers]`, which leaves them to the constructor (a settable
+  one is then assigned afterwards, and only when the input has it).
 - **`[JsonLiteRequired]` or `[JsonRequired]`.** A missing member that carries it is refused, as for `required`; the member is assigned the way its
   accessor allows (constructor, `init` or setter).
 - **`[JsonLiteDisallowUnmapped]` or `[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]`** on a type
@@ -38,6 +43,18 @@
 - **Renaming and ignoring.** `[JsonLiteName]` or `[JsonPropertyName]`; `[JsonLiteIgnore]` or `[JsonIgnore]` (always), and
   with the condition `WhenWritingNull`, or `WhenWritingDefault` (left out when the value equals `default(T)`, compared with
   `EqualityComparer<T>.Default`; still read), or `Never`. Other attribute names can be added by build property.
+  **Which declaration's ignore attribute counts.** A property of an object is one slot however many types of its base chain
+  declare it. The ignore attribute of the slot is that of the most derived declaration that carries one, so a
+  `[JsonIgnore]` (or a configured attribute such as `[WireIgnore]`) on an override leaves the member out, written and read, whatever
+  the virtual member it overrides carries, and an explicit `Never` on an override keeps a member its base declaration ignores.
+  A declaration that carries none (no ignore attribute, or one whose `Condition` cannot be read, which is JSONLITE004) defers to the next
+  base declaration. A member that hides a base member (`new`) starts a slot of its own: what it hides carries nothing for it.
+  The generated code reaches a member by its name on a value of the type, so a property that a more derived type hides with a
+  member of the same name the generated code can reach (a field, a method, a nested type, a non-public property such as `internal`) is
+  out of reach: it is neither written nor read, it reserves no JSON name, and no constructor parameter binds to it. A hiding member
+  that is private or protected hides nothing.
+  The name, `required`, string-enum and other attributes of a slot are still those of its root declaration (the virtual member).
+  A codec is planned for one type: a value handed to the codec of its base type is written as that base type's object.
   An attribute named by `JsonLiteIgnoreAttributes` is read for a `Condition` that is one of the four values above (named,
   or as its only constructor argument). A `Condition` of any other kind (an array, a type, an unresolved value, `null`) is reported
   as JSONLITE004 and the member is kept. An attribute with no `Condition` and any other constructor argument (for

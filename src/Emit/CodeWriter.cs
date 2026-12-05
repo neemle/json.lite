@@ -152,8 +152,9 @@ internal sealed class CodeWriter
     {
         var statements = new List<CsStatement> { Cs.Statement(Helper("StartObject", Ref("r"))) };
         var members = shape.Members;
+        var creation = shape.Creation!;
         var defaults = new Dictionary<int, string?>();
-        foreach (var parameter in shape.Parameters) defaults[parameter.Member] = parameter.DefaultValue;
+        foreach (var argument in creation.Arguments.Where(a => a.Member >= 0)) defaults[argument.Member] = argument.Literal;
         var sections = new List<CsSwitchSection>();
         for (var i = 0; i < members.Count; i++)
         {
@@ -187,21 +188,28 @@ internal sealed class CodeWriter
             if (members[i].Required)
                 statements.Add(Cs.If(Cs.Unary(CsOperator.Not, Cs.Id("s" + i)), Cs.Body(Cs.Throw(
                     Helper("MissingRequired", Cs.Literal(shape.Display.Replace("global::", "")), Cs.Literal(members[i].JsonName))))));
-        var arguments = shape.Parameters
-            .Select(p => p.Member < 0 ? Cs.RawExpression(p.DefaultValue!) : (CsExpression)Cs.Id("m" + p.Member)).ToArray();
-        var initializer = new List<CsExpression>();
-        for (var i = 0; i < members.Count; i++)
-            if (members[i].Assign == Assign.Init || members[i].MustInitialize && members[i].Assign != Assign.None)
-                initializer.Add(Cs.Assign(Cs.Id(members[i].ClrName), Cs.Id("m" + i)));
-        var creation = New(shape.Display, arguments);
-        if (initializer.Count > 0)
-            creation = creation with
+        // Every constructor argument is a local of the parameter's own type, passed by name alone: it converts to the chosen
+        // constructor's parameter by identity, so the call binds to that constructor and to no other overload.
+        var arguments = new List<CsExpression>();
+        for (var k = 0; k < creation.Arguments.Count; k++)
+        {
+            var argument = creation.Arguments[k];
+            var initial = argument.Member >= 0 ? Cs.Id("m" + argument.Member)
+                : argument.Literal is null ? Cs.RawExpression("default(" + argument.TypeDisplay + ")!") : Cs.RawExpression(argument.Literal);
+            statements.Add(Cs.Local(Cs.RawType(argument.TypeDisplay), "a" + k, initial));
+            arguments.Add(Cs.Id("a" + k));
+        }
+        var initializer = creation.Initializers.Select(i => Cs.Assign(Cs.Id(i.ClrName), i.Member >= 0 ? Cs.Id("m" + i.Member)
+            : NullForgiving(new CsExpression(ExpressionKind.Default, "", Values<CsExpression>.Empty)))).ToArray();
+        var created = New(shape.Display, arguments.ToArray());
+        if (initializer.Length > 0)
+            created = created with
             {
-                Initializer = new CsExpression(ExpressionKind.Initializer, "", new Values<CsExpression>(initializer.ToArray())),
+                Initializer = new CsExpression(ExpressionKind.Initializer, "", new Values<CsExpression>(initializer)),
             };
-        statements.Add(Cs.Var("result", creation));
+        statements.Add(Cs.Var("result", created));
         for (var i = 0; i < members.Count; i++)
-            if (members[i].Assign == Assign.Setter && !members[i].MustInitialize)
+            if (members[i].Assign == Assign.Setter && creation.Initializers.All(init => init.Member != i))
                 statements.Add(Cs.If(Cs.Id("s" + i), Cs.Body(Cs.Statement(Cs.Assign(Cs.Id("result").Member(members[i].ClrName), Cs.Id("m" + i))))));
         statements.Add(Cs.Return(Cs.Id("result")));
         return ReadPrefix(shape, statements.ToArray());
