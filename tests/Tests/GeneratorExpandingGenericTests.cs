@@ -11,12 +11,16 @@ namespace Neemle.JsonLite.Tests;
 // JSON-4: an expanding generic type (Node<T> holding Node<List<T>>) is a new closed type at every level, so the planner's
 // cycle guard (the same closed type met again) never fires. The planner stops at a depth and a type size instead, reports
 // JSONLITE001 and plans no further. A fatal stack overflow cannot be caught in the process, so no run below can depend on
-// catching one: every run is bounded by a cancellation token and by a join, on a thread with a large stack of its own. A
-// planner that does not stop then fails the test (cancelled, or not joined) well before the stack is used up, where on the
-// default stack it kills the test host (the unfixed planner did, with the second reported shape).
+// catching one: every run is bounded by a cancellation token and by a join, on a thread with a stack so large that the
+// guard runs out long before it does. A planner that does not stop then fails the test (cancelled, or not joined), where
+// on the default stack it kills the test host (the unfixed planner did, with the second reported shape).
 public sealed partial class GeneratorTests
 {
     private static readonly TimeSpan Guard = TimeSpan.FromSeconds(20);
+
+    // Only address space is reserved for it. A walk that does not stop costs more time at every level (its type names grow),
+    // and 16 MB was used up inside the guard by some shapes: the unfixed planner then killed the test host after all.
+    private const int StackBytes = 512 * 1024 * 1024;
 
     private const string ReviewerNode = """
         namespace ExpandingCodec;
@@ -34,18 +38,18 @@ public sealed partial class GeneratorTests
         public sealed class Root { public Node<Leaf>? N { get; set; } }
         """;
 
-    // Each of these never ends: the size of the type grows at every level, by one part, by doubling, through a swap of
-    // the arguments, through two types, through a nested type, through three members, or through an array.
+    // Each of these never ends: the type grows by one part at every level, through a swap of the arguments, through two
+    // types, through a nested type, through three members, or through an array. A family whose type size doubles at every
+    // level is not among them on purpose: without the part count it would format a type of 2^64 parts and take the host
+    // down. It is tested finite (A_finite_chain_that_grows_by_a_factor...), where the same defect is only a failed assert.
     public static TheoryData<string, string> EndlessFamilies => new()
     {
         { "one step", "public sealed class Node<T> { public Node<System.Collections.Generic.List<T>>? Next { get; set; } } public sealed class Root { public Node<int>? N { get; set; } }" },
-        { "doubling", "public sealed class Pair<A, B> { public A? X { get; set; } public B? Y { get; set; } } public sealed class Node<T> { public Pair<T, T>? P { get; set; } public Node<Pair<T, T>>? Next { get; set; } } public sealed class Root { public Node<int>? N { get; set; } }" },
         { "swapped arguments", "public sealed class A<T, U> { public A<U, System.Collections.Generic.List<T>>? Next { get; set; } } public sealed class Root { public A<int, string>? N { get; set; } }" },
         { "two types", "public sealed class A<T> { public B<T>? B { get; set; } } public sealed class B<T> { public A<System.Collections.Generic.List<T>>? A { get; set; } } public sealed class Root { public A<int>? N { get; set; } }" },
         { "nested type", "public sealed class Outer<T> { public sealed class Inner { public Outer<System.Collections.Generic.List<T>>.Inner? Next { get; set; } } } public sealed class Root { public Outer<int>.Inner? N { get; set; } }" },
         { "three members", "public sealed class Node<T> { public Node<System.Collections.Generic.List<T>>? L { get; set; } public Node<T[]>? A { get; set; } public Node<System.Collections.Generic.Dictionary<string, T>>? D { get; set; } } public sealed class Root { public Node<int>? N { get; set; } }" },
         { "array", "public sealed class Node<T> { public Node<T[]>? Next { get; set; } } public sealed class Root { public Node<int>? N { get; set; } }" },
-        { "wide arity", "public sealed class Wide<A, B, C, D, E, F, G, H, I, J, K, L> { public A? X { get; set; } } public sealed class Node<T> { public Wide<T, T, T, T, T, T, T, T, T, T, T, T>? W { get; set; } public Node<Wide<T, T, T, T, T, T, T, T, T, T, T, T>>? Next { get; set; } } public sealed class Root { public Node<int>? N { get; set; } }" },
     };
 
     private static (T? Value, Exception? Error) Bounded<T>(Func<CancellationToken, T> work)
@@ -57,7 +61,7 @@ public sealed partial class GeneratorTests
         {
             try { value = work(cancel.Token); }
             catch (Exception e) { error = e; }
-        }, 16 * 1024 * 1024) { IsBackground = true };
+        }, StackBytes) { IsBackground = true };
         thread.Start();
         Assert.True(thread.Join(Guard + TimeSpan.FromSeconds(30)), "the planner did not stop");
         return (value, error);
@@ -163,6 +167,26 @@ public sealed partial class GeneratorTests
         Assert.True(run.Error is null, run.Error?.ToString());
         Assert.Equal(reported, run.Diagnostics.Count(d => d.Id == "JSONLITE001"));
         CodeText.Contains("JsonCodec<global::C0>.Register", run.Text);
+    }
+
+    [Theory]
+    [InlineData(2, 12, 1)]
+    [InlineData(12, 4, 1)]
+    [InlineData(2, 5, 0)]
+    public void A_finite_chain_that_grows_by_a_factor_at_every_level_is_cut_at_the_part_limit_before_it_is_formatted(int arity,
+        int length, int reported)
+    {
+        var arguments = string.Join(", ", Enumerable.Repeat("T", arity));
+        var parameters = string.Join(", ", Enumerable.Range(0, arity).Select(i => "P" + i));
+        var source = new StringBuilder("[assembly: Neemle.JsonLite.JsonLiteRoot(typeof(N0<int>))]\n");
+        source.Append($"public sealed class Wide<{parameters}> {{ public P0? X {{ get; set; }} }}\n");
+        for (var i = 0; i < length; i++)
+            source.Append($"public sealed class N{i}<T> {{ public N{i + 1}<Wide<{arguments}>>? Next {{ get; set; }} }}\n");
+        source.Append($"public sealed class N{length}<T> {{ public T? V {{ get; set; }} }}\n");
+        var run = RunBounded(source.ToString());
+        Assert.True(run.Error is null, run.Error?.ToString());
+        Assert.Equal(reported, run.Diagnostics.Count(d => d.Id == "JSONLITE001"));
+        CodeText.Contains("JsonCodec<global::N0<int>>.Register", run.Text);
     }
 
     [Fact]
