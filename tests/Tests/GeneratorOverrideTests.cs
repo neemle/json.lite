@@ -72,4 +72,18 @@ public sealed partial class GeneratorTests
         CodeText.Contains("S = default!", run.Text);
         CodeText.DoesNotContain("WritePropertyName(\"s\")", run.Text);
     }
+
+    // The argument for a constructor parameter bound to an ignored member is typed, so it still selects the chosen overload.
+    [Theory]
+    [InlineData("int", "string")]
+    [InlineData("string?", "int")]
+    [InlineData("int?", "string")]
+    public void A_constructor_argument_for_an_ignored_member_is_typed_so_overloads_stay_unambiguous(string type, string other)
+    {
+        var run = Run("[assembly: Neemle.JsonLite.JsonLiteRoot(typeof(App.R))]\nnamespace App; public sealed class R { [Neemle.JsonLite.JsonLiteConstructor] public R(" + type + " s) { S = s; } public R(" + other + " other) { } "
+            + "[System.Text.Json.Serialization.JsonIgnore] public " + type + " S { get; set; } }");
+        Assert.Empty(run.Diagnostics);
+        var errors = run.Output.GetDiagnostics().Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error).ToList();
+        Assert.True(errors.Count == 0, string.Join("\n", errors) + "\n" + run.Text);
+    }
 }

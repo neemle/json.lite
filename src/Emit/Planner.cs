@@ -345,7 +345,8 @@ internal sealed class Planner
             var index = symbols.FindIndex(p => string.Equals(p.Name, parameter.Name, StringComparison.OrdinalIgnoreCase));
             if (index < 0 && ignored.Contains(parameter.Name))
             {
-                parameters.Add(new ParameterShape(-1, DefaultValue(parameter) ?? "default!"));
+                // Typed, so the call still selects the chosen constructor among overloads.
+                parameters.Add(new ParameterShape(-1, DefaultValue(parameter) ?? "default(" + Display(parameter.Type) + ")!"));
                 continue;
             }
             if (index < 0)
