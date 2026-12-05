@@ -12,7 +12,7 @@
 - A `required` property that is ignored no longer breaks the generated codec (CS9035: the member was left out of the
   object initializer). It is set to `default` there, unless the chosen constructor carries `[SetsRequiredMembers]`.
 - A constructor parameter bound to an ignored property gets a typed `default`, so a type with overloaded constructors no
-  longer fails to compile with an ambiguous call (CS0121).
+  longer fails to compile with an ambiguous call (CS0121), whether the parameter has no default, `= null` or `= default`.
 
 ## 0.1.0
 
