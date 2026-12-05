@@ -4,6 +4,14 @@
 
 ## Unreleased
 
+- A configured ignore attribute (`JsonLiteIgnoreAttributes`) whose `Condition` is an array no longer makes the generator
+  throw (`TypedConstant is an array`). A `Condition` that is an array, a type or a value that does not resolve is reported
+  as JSONLITE004, on a property and on an override alike, and the member is kept (on an override, planning goes on to the
+  virtual member it overrides, with that member's own attributes). A null of such a kind used to count as
+  "no condition", an unconditional ignore, and now is reported too. An attribute that only has a constructor argument
+  other than the condition enum (for example `params int[]`) is still an unconditional ignore.
+  An array constructor argument on an attribute that is also configured as a name attribute no longer throws either; it
+  is not taken for a name.
 - An always-ignore attribute (`[JsonLiteIgnore]`, `[JsonIgnore]`, or one named by `JsonLiteIgnoreAttributes`) on an
   override of a virtual property is honoured. The codec used to read only the attributes of the virtual member, so the
   override's value was still written and the member was still read, although the attribute marked it as left out. An

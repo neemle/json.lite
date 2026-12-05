@@ -384,7 +384,17 @@ internal sealed class Planner
         var attribute = First(attributes, options.IgnoreAttributes);
         if (attribute is not null)
         {
-            var condition = attribute.NamedArguments.FirstOrDefault(a => a.Key == "Condition").Value;
+            var named = attribute.NamedArguments.FirstOrDefault(a => a.Key == "Condition");
+            var condition = named.Value;
+            // A Condition written as an array, a type or a value that did not resolve is no JsonIgnoreCondition. It is
+            // classified before anything reads it: TypedConstant.Value throws for an array, and a null of such a kind
+            // must not pass for "no condition", which is an unconditional ignore. Like any condition json.lite does not
+            // know it is reported, and the member is kept (a consumer's schema reads the same attributes and keeps it too).
+            if (named.Key is not null && condition.Kind is not (TypedConstantKind.Enum or TypedConstantKind.Primitive))
+            {
+                Report(JsonLiteDiagnostics.UnsupportedAttribute, property, "Condition = " + condition.Kind, owner + "." + property.Name);
+                return IgnoreKind.None;
+            }
             if ((condition.IsNull || condition.Value is null) && attribute.ConstructorArguments.Length == 1
                 && attribute.ConstructorArguments[0].Kind == TypedConstantKind.Enum)
                 condition = attribute.ConstructorArguments[0];
@@ -406,7 +416,8 @@ internal sealed class Planner
 
     private string JsonName(IPropertySymbol property, ImmutableArray<AttributeData> attributes)
     {
-        if (First(attributes, options.NameAttributes, a => a.ConstructorArguments.FirstOrDefault().Value is string) is { } named)
+        // The argument is read only when it is a primitive: TypedConstant.Value throws for an array (a params constructor).
+        if (First(attributes, options.NameAttributes, a => a.ConstructorArguments.FirstOrDefault() is { Kind: TypedConstantKind.Primitive, Value: string }) is { } named)
             return (string)named.ConstructorArguments[0].Value!;
         return options.Naming == JsonLiteNaming.CamelCase ? CamelCase.Convert(property.Name) : property.Name;
     }

@@ -43,6 +43,9 @@
   base type is written as that base type's object, with the base member's attributes.
   A `required` member that is ignored is set to `default` in the object initializer (C# requires it to be set), and not
   at all when the chosen constructor carries `[SetsRequiredMembers]`.
+  An attribute named by `JsonLiteIgnoreAttributes` is read for a `Condition` that is one of the four values above; a
+  `Condition` of any other kind (an array, a type, an unresolved value) is reported as JSONLITE004 and the member is
+  kept (on an override, planning goes on to the virtual member it overrides). Without a `Condition`, any other constructor argument is not read and the attribute ignores the member always.
 - **Generic and nested generic types** such as `Outer<T>.Inner` and `Dictionary<string, Foo<Bar>>` are supported in
   their closed forms.
 

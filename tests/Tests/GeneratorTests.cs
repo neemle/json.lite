@@ -268,7 +268,7 @@ public sealed partial class GeneratorTests
         public struct Pair { public int A { get; set; } public string? B { get; set; } }
         """;
 
-    private sealed record RunResult(ImmutableArray<Diagnostic> Diagnostics, string Text, Compilation Output);
+    private sealed record RunResult(ImmutableArray<Diagnostic> Diagnostics, string Text, Compilation Output, Exception? Exception = null);
 
     private static RunResult Run(string source, params (string Key, string Value)[] properties) =>
         Run(source, "Fixture.Assembly", properties);
@@ -286,9 +286,9 @@ public sealed partial class GeneratorTests
             new[] { new JsonLiteGenerator().AsSourceGenerator() },
             parseOptions: new CSharpParseOptions(LanguageVersion.Preview),
             optionsProvider: new Options(properties.ToDictionary(p => "build_property." + p.Key, p => p.Value)));
-        driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
+        var ran = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
         var text = output.SyntaxTrees.Skip(1).Select(t => t.ToString()).FirstOrDefault() ?? "";
-        return new RunResult(diagnostics, text, output);
+        return new RunResult(diagnostics, text, output, ran.GetRunResult().Results.Select(r => r.Exception).FirstOrDefault(e => e is not null));
     }
 
     private static ImmutableArray<MetadataReference> LoadReferences()
