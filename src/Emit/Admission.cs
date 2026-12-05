@@ -47,7 +47,6 @@ internal sealed partial class Planner
         .WithMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers | SymbolDisplayMiscellaneousOptions.UseSpecialTypes);
 
     private int fuel;
-    private int types;
 
     // The one way a limit ends planning: thrown by Admit, and by Visit for the depth and the number of types, and caught once,
     // in Plan. Cancellation is not a limit and is not caught.

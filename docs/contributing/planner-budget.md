@@ -43,8 +43,9 @@ Cancellation is not a limit: `OperationCanceledException` propagates.
 
 - Every step of the walk is a `Visit`, and every `Visit` of a type is preceded by an `Admit` of it, which charges at least
   one unit of fuel. So the number of steps is at most the fuel, 2,000,000.
-- A `Visit` either returns from the cache (the type is being built or was planned) or builds a **new** closed type, and the
-  number of new closed types is at most 8,192.
+- A `Visit` either returns from the cache (the type is being built or was planned) or builds a **new** shape, and the
+  number of new closed types is at most 8,192 (an enum is built as a number and as a string, two shapes of one closed type, so
+  the shapes are at most twice that).
 - The recursion is at most 64 `Visit`s deep (the depth check comes after the cache lookups and before the descent), so the
   stack is bounded; a loop inside one type runs over that type's declared members, which are source text.
 - Formatting happens only after counting, so the cost of naming a type is at most 256 parts; a rejected type is named by

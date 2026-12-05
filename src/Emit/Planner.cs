@@ -44,6 +44,7 @@ internal sealed partial class Planner
     private readonly List<Diagnostic> diagnostics = new();
     private readonly HashSet<string> registered = new(StringComparer.Ordinal);
     private readonly HashSet<string> building = new(StringComparer.Ordinal);
+    private readonly HashSet<string> closedTypes = new(StringComparer.Ordinal);
 
     private Planner(Compilation compilation, JsonLiteEmitOptions options, CancellationToken cancellation)
     {
@@ -119,7 +120,9 @@ internal sealed partial class Planner
         // After the two lookups: a type already being built or planned needs no descent however deep the walk is. Past them,
         // every iteration of the walk is one more closed type built, so the depth and the number of types bound the walk.
         if (building.Count >= MaxDepth) throw Limit(type.Type, site, via, $"the type graph is nested more than {MaxDepth} types deep");
-        if (++types > MaxTypes) throw Limit(type.Type, site, via, $"the plan holds more than {MaxTypes} distinct closed types");
+        // A closed type counts once, whatever its shape variants: an enum is planned as a number and as a string, two shapes.
+        if (closedTypes.Add(type.Display) && closedTypes.Count > MaxTypes)
+            throw Limit(type.Type, site, via, $"the plan holds more than {MaxTypes} distinct closed types");
         building.Add(key);
         var shape = Build(type, id, enumAsString, site, via);
         building.Remove(key);
