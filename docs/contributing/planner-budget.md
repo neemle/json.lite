@@ -19,7 +19,7 @@ holds a raw symbol (a property type, a type argument, a parameter type, a root) 
 
 `Admit` counts the parts of the type with one iterative walk (a stack, no recursion) over type arguments, array element
 types, pointed-at types, function pointer return and parameter types and containing types, and stops counting just past the
-limit; the children of a part are queued only while they can still matter, so a type of thousands of type arguments costs the same few hundred steps. It charges the parts to the fuel, and only a type within the limits is formatted. A rejected type is named by its generic definition, or by its arity when it has more than 16 type parameters.
+limit; the children of a part are queued only while they can still matter, so a type of thousands of type arguments costs the same few hundred steps. It charges the parts to the fuel, and only a type within the limits is formatted. A rejected type is named by its generic definition when the definition and the types that contain it have at most 16 type parameters and levels between them (an array by that of its element and at most 64 ranks), and by its own name otherwise.
 
 This is a guardrail enforced by the analyzer, not a proof: `default(Sized)`, reflection and `object.ToString()` on a symbol
 are not seen by it.
@@ -49,7 +49,8 @@ Cancellation is not a limit: `OperationCanceledException` propagates.
 - The recursion is at most 64 `Visit`s deep (the depth check comes after the cache lookups and before the descent), so the
   stack is bounded; a loop inside one type runs over that type's declared members, which are source text.
 - Formatting happens only after counting, so the cost of naming a type is at most 256 parts; a rejected type is named by
-  its generic definition (source-sized), never by formatting it whole.
+  its generic definition when that is small (16 type parameters and levels), by its own name when it is not, and an array
+  by its element and at most 64 ranks, never by formatting it whole.
 
 The one thing these do not bound is work that a type does without visiting a type: a member loop is as long as the member list
 of the type, and the bases of a type are read by name and attributes only (no type argument is walked, a type that is walked
