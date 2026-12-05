@@ -109,7 +109,7 @@ internal sealed class Planner
     {
         cancellation.ThrowIfCancellationRequested();
         type = Strip(type);
-        if (building.Count >= MaxDepth || Exceeds(type)) return Stop(type, site, via);
+        if (Exceeds(type)) return Stop(type, site, via);
         var display = Display(type);
         var enumAsString = false;
         if (type.TypeKind == TypeKind.Enum || IsNullableOf(type, out var inner) && inner.TypeKind == TypeKind.Enum)
@@ -121,6 +121,8 @@ internal sealed class Planner
         var id = Mangle(display, enumAsString);
         if (building.Contains(key)) return id;
         if (shapes.TryGetValue(key, out var known)) return known?.Id;
+        // After the two lookups: a type already being built, or already planned, needs no descent however deep the walk is.
+        if (building.Count >= MaxDepth) return Stop(type, site, via);
         building.Add(key);
         var shape = Build(type, id, display, enumAsString, site, via);
         building.Remove(key);
@@ -158,8 +160,8 @@ internal sealed class Planner
 
     private static string Shown(string text) => new(text.Take(ShownCharacters).ToArray());
 
-    // The number of parts of a type (itself, its type arguments, its element or pointed-at type and its containing types) is counted with
-    // an early exit: the display of a type that doubles at every level must not be built before it is known to be small.
+    // The number of parts of a type (itself, its type arguments, its element or pointed-at type, a function pointer's
+    // signature and its containing types) is counted with an early exit: the display of a type that doubles at every level must not be built before it is known to be small.
     private static bool Exceeds(ITypeSymbol type)
     {
         var pending = new Stack<ITypeSymbol>();
@@ -171,6 +173,11 @@ internal sealed class Planner
             if (++count > MaxParts) return true;
             if (part is IArrayTypeSymbol array) pending.Push(array.ElementType);
             else if (part is IPointerTypeSymbol pointer) pending.Push(pointer.PointedAtType);
+            else if (part is IFunctionPointerTypeSymbol function)
+            {
+                pending.Push(function.Signature.ReturnType);
+                foreach (var parameter in function.Signature.Parameters) pending.Push(parameter.Type);
+            }
             else if (part is INamedTypeSymbol named)
             {
                 foreach (var argument in named.TypeArguments) pending.Push(argument);

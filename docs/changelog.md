@@ -9,9 +9,14 @@
   `JsonLiteEmitter.Plan(...).RegisteredTypes` that killed the host). Every level is a new closed type, which the cycle guard
   (the same closed type met again) never saw twice. The walk now stops at 64 types deep or at a type of more than 256 parts,
   reports JSONLITE001 (an expanding generic type has no finite set of codecs, so it is not treated as its definition),
-  and plans nothing more: a root planned before it keeps its codec in the plan, the root it stopped in and every later root or member is not planned (a setter-only member whose inherited type is that large, and a root handed to `JsonLiteEmitter.Plan` that is that large, are cut the same way). The diagnostic names the type by its generic definition, never by formatting the whole type, which can be exponentially larger than the source that names it (a chain of generic base types). Finite
-  generic graphs are unchanged (`Box<Box<int>>`, `Tree<T>` with a list of `Tree<T>`), as is any graph nested less than 64
-  types deep. A graph nested more deeply than that is now reported as well, whether or not it ends.
+  and plans nothing more: a root planned before it keeps its codec in the plan, the root it stopped in and every later
+  root or member is not planned. The same part limit cuts a setter-only member whose inherited type is that large, a
+  function pointer whose signature is, and a root handed to `JsonLiteEmitter.Plan` that is. The diagnostic names the type
+  by its generic definition, never by formatting the whole type, which can be exponentially larger than the source that
+  names it (a chain of generic base types). Finite generic graphs are unchanged (`Box<Box<int>>`, `Tree<T>` with a list of
+  `Tree<T>`), as is any graph that is nested less than 64 types deep and has no type of more than 256 parts, and a graph
+  that comes back to a type it is already building (a cycle) however many types it holds. A graph nested more deeply than
+  that, or with a type that large, is now reported as well, whether or not it would end.
 - A configured ignore attribute (`JsonLiteIgnoreAttributes`) whose `Condition` is an array no longer makes the generator
   throw (`TypedConstant is an array`). A `Condition` that is an array, a type or a value that does not resolve is reported
   as JSONLITE004, on a property and on an override alike, and the member is kept (on an override, planning goes on to the
