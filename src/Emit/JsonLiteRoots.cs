@@ -24,7 +24,7 @@ public static class JsonLiteRoots
 
         foreach (var attribute in compilation.Assembly.GetAttributes())
             if (attribute.AttributeClass is { } c && Planner.MetadataName(c) == RootAttributeName
-                && attribute.ConstructorArguments.FirstOrDefault().Value is ITypeSymbol root)
+                && AttributeArguments.TryRead<ITypeSymbol>(attribute.ConstructorArguments.FirstOrDefault(), out var root))
                 Add(root);
 
         var names = rootAttributeNames?.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim())
@@ -50,7 +50,7 @@ public static class JsonLiteRoots
                     if (Carries(type, names)) add(type);
                     foreach (var attribute in type.GetAttributes())
                         if (attribute.AttributeClass is { } marker && Planner.MetadataName(marker) == RootAttributeName)
-                            add(attribute.ConstructorArguments.Length == 1 && attribute.ConstructorArguments[0].Value is ITypeSymbol named
+                            add(attribute.ConstructorArguments.Length == 1 && AttributeArguments.TryRead<ITypeSymbol>(attribute.ConstructorArguments[0], out var named)
                                 ? named
                                 : type);
                     foreach (var inner in type.GetMembers())

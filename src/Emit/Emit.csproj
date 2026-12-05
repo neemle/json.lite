@@ -15,8 +15,10 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="$(JsonLiteRoslynVersion)" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" PrivateAssets="all" />
     <PackageReference Include="Neemle.CSharpComposer" Version="$(JsonLiteComposerVersion)" PrivateAssets="all" />
     <InternalsVisibleTo Include="Neemle.JsonLite.Tests" />
+    <AdditionalFiles Include="BannedSymbols.txt" />
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
     <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
   </ItemGroup>

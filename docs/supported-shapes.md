@@ -38,6 +38,11 @@
 - **Renaming and ignoring.** `[JsonLiteName]` or `[JsonPropertyName]`; `[JsonLiteIgnore]` or `[JsonIgnore]` (always), and
   with the condition `WhenWritingNull`, or `WhenWritingDefault` (left out when the value equals `default(T)`, compared with
   `EqualityComparer<T>.Default`; still read), or `Never`. Other attribute names can be added by build property.
+  An attribute named by `JsonLiteIgnoreAttributes` is read for a `Condition` that is one of the four values above (named,
+  or as its only constructor argument). A `Condition` of any other kind (an array, a type, an unresolved value, `null`) is reported
+  as JSONLITE004 and the member is kept. An attribute with no `Condition` and any other constructor argument (for
+  example `params int[]`) ignores the member always. A name attribute is read for a string as its first constructor
+  argument and any other argument is not a name.
 - **Generic and nested generic types** such as `Outer<T>.Inner` and `Dictionary<string, Foo<Bar>>` are supported in
   their closed forms.
 

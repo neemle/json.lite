@@ -1,0 +1,6 @@
+# An attribute argument is read only through AttributeArguments.TryRead (the one suppressed access, in AttributeArguments.cs).
+# TypedConstant.Value throws InvalidOperationException for an array and is null for a value that did not resolve; .Values is the
+# array accessor and throws for anything else.
+# RS0030 is an error under TreatWarningsAsErrors; the ban covers statically bound accesses in this project, not reflection.
+P:Microsoft.CodeAnalysis.TypedConstant.Value;Read an attribute argument with AttributeArguments.TryRead
+P:Microsoft.CodeAnalysis.TypedConstant.Values;Read an attribute argument with AttributeArguments.TryRead

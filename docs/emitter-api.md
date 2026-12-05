@@ -114,7 +114,16 @@ public static class JsonLiteDiagnostics
 - **IgnoreAttributes.** No argument, or a `Condition` of `Always` (a named argument, or the only constructor argument when
   it is an enum), removes the member. `WhenWritingNull` writes the
   member only when its value is not null; `WhenWritingDefault` writes it only when
-  `EqualityComparer<T>.Default.Equals(value, default(T))` is false; both are still read. `Never` keeps it. Any other condition is JSONLITE004.
+  `EqualityComparer<T>.Default.Equals(value, default(T))` is false; both are still read. `Never` keeps it. Any other condition is JSONLITE004,
+  and so is a `Condition` that is an array, a type, `null` or a value that does not resolve: the member is kept. An attribute without a `Condition`
+  and with any other constructor argument (a `params` array) ignores the member always.
+- **EnumMemberNameAttributes.** The first constructor argument of the attribute on an enum member, a string, is the member's name when
+  the enum is written as a string; any other argument is not a name and the member keeps its own. Unlike `NameAttributes`,
+  `IgnoreAttributes` and `StringEnumAttributes`, this list is set only through this API: there is no build property for it, so
+  the standalone generator always uses the default pair.
+- **Attribute arguments.** Every argument is read through one function, `AttributeArguments.TryRead`, that reads a primitive, an enum
+  value or a type of the type asked for and reports anything else (an array, a value that did not resolve, a null) as not read;
+  no attribute, however it is declared, makes the emitter throw.
 - **StringEnumAttributes.** Marker attributes on an enum type, or on a member of an enum type, that make that enum use the
   string style whatever `EnumStyle` says.
 - **HonorJsonConverterAttribute.** `[JsonConverter(typeof(JsonStringEnumConverter))]` or

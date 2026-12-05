@@ -2,6 +2,22 @@
 
 # Changelog
 
+## Unreleased
+
+- An attribute argument that is an array no longer makes the generator throw (`TypedConstant is an array`). The planner
+  read arguments in several places and Roslyn throws when an array is read as a value; every argument is now read
+  through one function that reads only a primitive, an enum value or a type of the expected type, and a banned-API
+  analyzer (Microsoft.CodeAnalysis.BannedApiAnalyzers, build-time only, not part of the package) fails the build on any
+  other read of `TypedConstant.Value` or `.Values` in `src/Emit`. The ban covers statically bound accesses, not reflection.
+- An ignore attribute named by `JsonLiteIgnoreAttributes` whose `Condition` is an array, a type or a value that does not
+  resolve is reported as JSONLITE004 and the member is kept, instead of crashing the generator. So is a `Condition` that
+  is written as `null`: it used to read as "no condition", which ignored the member without a word. An attribute
+  without a `Condition` and with another constructor argument (for example `params int[]`) still ignores the member always.
+- A name attribute (`NameAttributes`) or an enum member name attribute (`EnumMemberNameAttributes`) with a `params`
+  array constructor no longer throws; it is not taken for a name. `EnumMemberNameAttributes` is set only through
+  `JsonLiteEmitOptions` (an embedding generator), not by an MSBuild property, so only an embedder could meet this one. The
+  fixed root attribute `[JsonLiteRoot]` and the configured root attributes (matched by name only) never threw.
+
 ## 0.1.0
 
 - Pushing a `v*` tag publishes to NuGet after all CI gates pass. The tag supplies the package and assembly versions.

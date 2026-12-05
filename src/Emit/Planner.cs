@@ -337,8 +337,8 @@ internal sealed class Planner
             if (!field.HasConstantValue) continue;
             var value = Convert.ToString(field.ConstantValue, CultureInfo.InvariantCulture)!;
             var name = field.Name;
-            if (First(field.GetAttributes(), options.EnumMemberNameAttributes, a => a.ConstructorArguments.FirstOrDefault().Value is string) is { } renamed)
-                name = (string)renamed.ConstructorArguments[0].Value!;
+            if (First(field.GetAttributes(), options.EnumMemberNameAttributes, a => AttributeArguments.FirstString(a) is not null) is { } renamed)
+                name = AttributeArguments.FirstString(renamed)!;
             if (values.Add(value)) members.Add(new EnumMemberShape(field.Name, name, value));
         }
         return Shape(id, display, ShapeKind.Enum, type) with
@@ -368,32 +368,43 @@ internal sealed class Planner
     private IgnoreKind Ignore(ImmutableArray<AttributeData> attributes, IPropertySymbol property, string owner)
     {
         var attribute = First(attributes, options.IgnoreAttributes);
-        if (attribute is not null)
+        if (attribute is null) return IgnoreKind.None;
+        // The condition is the named Condition when there is one, else a lone enum constructor argument; an attribute with
+        // neither (no argument, or any other constructor argument such as a params array) ignores the member always.
+        var named = attribute.NamedArguments.FirstOrDefault(a => a.Key == "Condition");
+        TypedConstant condition;
+        if (named.Key is not null) condition = named.Value;
+        else if (attribute.ConstructorArguments.Length == 1 && attribute.ConstructorArguments[0].Kind == TypedConstantKind.Enum)
+            condition = attribute.ConstructorArguments[0];
+        else return IgnoreKind.Always;
+        // A Condition that cannot be read (an array, a value that did not resolve, a null) is no JsonIgnoreCondition. Like
+        // any condition json.lite does not know it is reported and the member is kept (a consumer's schema reads the same
+        // attributes and keeps it too); a Condition that is written, whatever it is, never passes for "no condition".
+        if (!AttributeArguments.TryRead<object>(condition, out var value))
         {
-            var condition = attribute.NamedArguments.FirstOrDefault(a => a.Key == "Condition").Value;
-            if ((condition.IsNull || condition.Value is null) && attribute.ConstructorArguments.Length == 1
-                && attribute.ConstructorArguments[0].Kind == TypedConstantKind.Enum)
-                condition = attribute.ConstructorArguments[0];
-            if (condition.IsNull || condition.Value is null) return IgnoreKind.Always;
-            var text = condition.Type!.GetMembers().OfType<IFieldSymbol>().FirstOrDefault(f => Equals(f.ConstantValue, condition.Value))?.Name;
-            switch (text)
-            {
-                case "Always": return IgnoreKind.Always;
-                case "Never": return IgnoreKind.None;
-                case "WhenWritingNull": return IgnoreKind.WhenWritingNull;
-                case "WhenWritingDefault": return IgnoreKind.WhenWritingDefault;
-                default:
-                    Report(JsonLiteDiagnostics.UnsupportedAttribute, property, "Condition = " + text, owner + "." + property.Name);
-                    return IgnoreKind.None;
-            }
+            Report(JsonLiteDiagnostics.UnsupportedAttribute, property, "Condition = " + condition.Kind, owner + "." + property.Name);
+            return IgnoreKind.None;
         }
-        return IgnoreKind.None;
+        // Matched by the constant against the four conditions json.lite knows; another name for the same value (an alias
+        // declared first) does not hide one of them.
+        var text = condition.Type!.GetMembers().OfType<IFieldSymbol>()
+            .FirstOrDefault(f => (f.Name is "Always" or "Never" or "WhenWritingNull" or "WhenWritingDefault") && Equals(f.ConstantValue, value))?.Name;
+        switch (text)
+        {
+            case "Always": return IgnoreKind.Always;
+            case "Never": return IgnoreKind.None;
+            case "WhenWritingNull": return IgnoreKind.WhenWritingNull;
+            case "WhenWritingDefault": return IgnoreKind.WhenWritingDefault;
+            default:
+                Report(JsonLiteDiagnostics.UnsupportedAttribute, property, "Condition = " + text, owner + "." + property.Name);
+                return IgnoreKind.None;
+        }
     }
 
     private string JsonName(IPropertySymbol property, ImmutableArray<AttributeData> attributes)
     {
-        if (First(attributes, options.NameAttributes, a => a.ConstructorArguments.FirstOrDefault().Value is string) is { } named)
-            return (string)named.ConstructorArguments[0].Value!;
+        if (First(attributes, options.NameAttributes, a => AttributeArguments.FirstString(a) is not null) is { } named)
+            return AttributeArguments.FirstString(named)!;
         return options.Naming == JsonLiteNaming.CamelCase ? CamelCase.Convert(property.Name) : property.Name;
     }
 
@@ -403,7 +414,7 @@ internal sealed class Planner
         {
             if (options.StringEnumAttributes.Any(n => Is(attribute, n))) return true;
             if (options.HonorJsonConverterAttribute && Is(attribute, JsonConverterAttribute)
-                && attribute.ConstructorArguments.FirstOrDefault().Value is INamedTypeSymbol converter
+                && AttributeArguments.TryRead<INamedTypeSymbol>(attribute.ConstructorArguments.FirstOrDefault(), out var converter)
                 && MetadataName(converter.OriginalDefinition) is StringEnumConverter or StringEnumConverter + "`1")
                 return true;
         }
@@ -534,7 +545,7 @@ internal sealed class Planner
     // [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] on the type itself, as System.Text.Json reads it.
     private static bool DisallowsUnmapped(INamedTypeSymbol type) =>
         type.GetAttributes().Any(a => Is(a, JsonLiteDisallowUnmapped) || Is(a, JsonUnmappedMemberHandlingAttribute)
-            && a.ConstructorArguments.FirstOrDefault().Value is int handling && handling == 1);
+            && AttributeArguments.TryRead<int>(a.ConstructorArguments.FirstOrDefault(), out var handling) && handling == 1);
 
     // The first attribute present whose name comes earliest in names: the order of an option list is its precedence.
     private static AttributeData? First(ImmutableArray<AttributeData> attributes, ImmutableArray<string> names,
