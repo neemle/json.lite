@@ -10,7 +10,7 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Neemle.JsonLite.Emit;
 
-internal sealed class Planner
+internal sealed partial class Planner
 {
     private const string JsonConverterAttribute = "System.Text.Json.Serialization.JsonConverterAttribute";
     private const string JsonConstructorAttribute = "System.Text.Json.Serialization.JsonConstructorAttribute";
@@ -19,6 +19,7 @@ internal sealed class Planner
     private const string StringEnumConverter = "System.Text.Json.Serialization.JsonStringEnumConverter";
     private const string JsonLiteRequired = "Neemle.JsonLite.JsonLiteRequiredAttribute";
     private const string JsonLiteConstructor = "Neemle.JsonLite.JsonLiteConstructorAttribute";
+    private const string SetsRequiredMembers = "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute";
     private const string JsonLiteDisallowUnmapped = "Neemle.JsonLite.JsonLiteDisallowUnmappedAttribute";
 
     private static readonly SymbolDisplayFormat Format = SymbolDisplayFormat.FullyQualifiedFormat
@@ -194,65 +195,53 @@ internal sealed class Planner
         CheckUnsupportedAttributes(type, type.GetAttributes(), display);
         var members = new List<MemberShape>();
         var symbols = new List<IPropertySymbol>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
         var ignored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var entries = new List<(string JsonName, int Member)>();
-        for (var current = type; current is not null && current.SpecialType != SpecialType.System_Object
-             && current.SpecialType != SpecialType.System_ValueType; current = current.BaseType)
+        foreach (var slot in ResolveSlots(type, display))
         {
-            foreach (var property in current.GetMembers().OfType<IPropertySymbol>())
+            // The accessors, the type and the attributes are the root's; a diagnostic points at the declaration the type exposes.
+            var property = slot.Root;
+            var exposed = slot.MostDerived;
+            if (slot.Inclusion == Inclusion.Excluded)
             {
-                if (property.IsStatic || property.IsIndexer || property.DeclaredAccessibility != Accessibility.Public) continue;
-                if (property.IsOverride || !seen.Add(property.Name)) continue;
-                var attributes = property.GetAttributes();
-                var ignore = Ignore(attributes, property, display);
-                if (ignore == IgnoreKind.Always)
-                {
-                    ignored.Add(property.Name);
-                    entries.Add((JsonName(property, attributes), -1));
-                    continue;
-                }
-                var getter = property.GetMethod is { DeclaredAccessibility: Accessibility.Public };
-                var setter = property.SetMethod is { DeclaredAccessibility: Accessibility.Public };
-                if (!getter && !setter) continue;
-                if (!getter)
-                {
-                    Report(JsonLiteDiagnostics.UnsupportedType, property, Display(property.Type), display + "." + property.Name,
-                        "a member with a setter and no public getter is not supported");
-                    continue;
-                }
-                CheckUnsupportedAttributes(property, attributes, display + "." + property.Name);
-                var memberString = MarksStringEnum(attributes);
-                var typeId = Visit(property.Type, memberString, property.Locations.FirstOrDefault(), display + "." + property.Name);
-                if (typeId is null) continue;
-                var assign = !setter ? Assign.None : property.SetMethod!.IsInitOnly ? Assign.Init : Assign.Setter;
-                var whenNotNull = ignore == IgnoreKind.WhenWritingNull && CanBeNull(property.Type);
-                members.Add(new MemberShape(property.Name, JsonName(property, attributes), typeId, Display(Strip(property.Type)),
-                    assign, property.IsRequired || attributes.Any(a => Is(a, JsonLiteRequired) || Is(a, JsonRequiredAttribute)), whenNotNull,
-                    property.IsRequired, ignore == IgnoreKind.WhenWritingDefault));
-                symbols.Add(property);
-                entries.Add((members[members.Count - 1].JsonName, members.Count - 1));
+                ignored.Add(slot.Name);
+                entries.Add((JsonName(property, slot.Attributes), -1));
+                continue;
             }
+            if (slot.Inclusion == Inclusion.Unsupported) continue;
+            CheckUnsupportedAttributes(property, slot.Attributes, display + "." + slot.Name);
+            var memberString = MarksStringEnum(slot.Attributes);
+            var typeId = Visit(property.Type, memberString, exposed.Locations.FirstOrDefault(), display + "." + slot.Name);
+            if (typeId is null) continue;
+            var setter = property.SetMethod is { DeclaredAccessibility: Accessibility.Public };
+            var assign = !setter ? Assign.None : property.SetMethod!.IsInitOnly ? Assign.Init : Assign.Setter;
+            var whenNotNull = slot.Ignore == IgnoreKind.WhenWritingNull && CanBeNull(property.Type);
+            members.Add(new MemberShape(property.Name, JsonName(property, slot.Attributes), typeId, Display(Strip(property.Type)),
+                assign, property.IsRequired || exposed.IsRequired || slot.Attributes.Any(a => Is(a, JsonLiteRequired) || Is(a, JsonRequiredAttribute)),
+                whenNotNull, slot.Ignore == IgnoreKind.WhenWritingDefault));
+            symbols.Add(property);
+            entries.Add((members[members.Count - 1].JsonName, members.Count - 1));
         }
         TakeIgnoredSlots(entries, members, symbols);
         var duplicates = members.GroupBy(m => m.JsonName, StringComparer.Ordinal).Where(g => g.Count() > 1);
         foreach (var duplicate in duplicates)
             Report(JsonLiteDiagnostics.DuplicateName, type, display, duplicate.Key);
-        if (!Constructor(type, display, members, symbols, ignored, site, out var parameters)) return null;
+        if (!Constructor(type, display, members, symbols, ignored, out var chosen, out var arguments)) return null;
         return Shape(id, display, ShapeKind.Object, type) with
         {
-            Members = new Seq<MemberShape>(members), Parameters = new Seq<ParameterShape>(parameters),
+            Members = new Seq<MemberShape>(members),
+            Creation = new CreationShape(new Seq<ArgumentShape>(arguments), new Seq<InitShape>(Initializers(type, chosen, members))),
             DisallowUnmapped = DisallowsUnmapped(type),
         };
     }
 
     private bool Constructor(INamedTypeSymbol type, string display, List<MemberShape> members, List<IPropertySymbol> symbols,
-        HashSet<string> ignored, Location? site, out List<ParameterShape> parameters)
+        HashSet<string> ignored, out IMethodSymbol chosen, out List<ArgumentShape> arguments)
     {
-        parameters = new List<ParameterShape>();
+        arguments = new List<ArgumentShape>();
+        chosen = null!;
         var constructors = type.InstanceConstructors.Where(c => !c.IsImplicitlyDeclared || c.Parameters.Length == 0).ToList();
         var marked = constructors.Where(c => c.GetAttributes().Any(a => Is(a, JsonLiteConstructor) || Is(a, JsonConstructorAttribute))).ToList();
-        IMethodSymbol? chosen;
         if (marked.Count > 1)
             return Fail(type, display, "more than one constructor carries [JsonLiteConstructor] or [JsonConstructor]");
         if (marked.Count == 1) chosen = marked[0];
@@ -261,7 +250,7 @@ internal sealed class Planner
             var visible = constructors.Where(c => c.DeclaredAccessibility == Accessibility.Public && !IsCopyConstructor(type, c)).ToList();
             // A struct always has a public parameterless constructor (an implicit one when it declares none), except in code
             // C# refuses; then it is read like a class.
-            chosen = visible.FirstOrDefault(c => c.Parameters.Length == 0);
+            chosen = visible.FirstOrDefault(c => c.Parameters.Length == 0)!;
             if (chosen is null)
             {
                 if (visible.Count != 1)
@@ -275,20 +264,53 @@ internal sealed class Planner
             return Fail(type, display, "the chosen constructor is not accessible to this assembly");
         foreach (var parameter in chosen.Parameters)
         {
+            if (parameter.RefKind != RefKind.None)
+                return Fail(type, display, $"the constructor parameter '{parameter.Name}' is passed by reference ({parameter.RefKind})");
+            if (parameter.Type is IPointerTypeSymbol or IFunctionPointerTypeSymbol || parameter.Type.IsRefLikeType)
+                return Fail(type, display, $"the constructor parameter '{parameter.Name}' has a type that a local of the generated reader cannot hold ({Display(parameter.Type)})");
             var index = symbols.FindIndex(p => string.Equals(p.Name, parameter.Name, StringComparison.OrdinalIgnoreCase));
-            if (index < 0 && ignored.Contains(parameter.Name))
-            {
-                parameters.Add(new ParameterShape(-1, DefaultValue(parameter) ?? "default!"));
-                continue;
-            }
-            if (index < 0)
+            if (index < 0 && !ignored.Contains(parameter.Name))
                 return Fail(type, display, $"the constructor parameter '{parameter.Name}' matches no serialized property");
-            if (!SymbolEqualityComparer.Default.Equals(Strip(symbols[index].Type), Strip(parameter.Type)))
-                return Fail(type, display, $"the constructor parameter '{parameter.Name}' does not have the type of its property");
-            members[index] = members[index] with { Assign = Assign.Constructor };
-            parameters.Add(new ParameterShape(index, DefaultValue(parameter)));
+            if (index >= 0)
+            {
+                if (!SymbolEqualityComparer.Default.Equals(Strip(symbols[index].Type), Strip(parameter.Type)))
+                    return Fail(type, display, $"the constructor parameter '{parameter.Name}' does not have the type of its property");
+                if (arguments.Any(a => a.Member == index))
+                    return Fail(type, display, $"more than one constructor parameter binds to the property '{symbols[index].Name}'");
+                members[index] = members[index] with { Assign = Assign.Constructor };
+            }
+            arguments.Add(new ArgumentShape(Display(parameter.Type), index, DefaultValue(parameter)));
         }
         return true;
+    }
+
+    // What the object initializer sets. An init-only member always; a `required` member, property or field, anywhere along
+    // the base chain, unless the chosen constructor carries [SetsRequiredMembers]: from its read local when one is read for
+    // it, else default. The set is computed from the type, not from the members that are serialized, so a required member
+    // that is ignored or not serialized is still set and the generated code compiles.
+    private static List<InitShape> Initializers(INamedTypeSymbol type, IMethodSymbol chosen, List<MemberShape> members)
+    {
+        var required = chosen.GetAttributes().Any(a => Is(a, SetsRequiredMembers))
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : RequiredNames(type);
+        var result = new List<InitShape>();
+        for (var i = 0; i < members.Count; i++)
+            if (members[i].Assign == Assign.Init || members[i].Assign != Assign.None && required.Contains(members[i].ClrName))
+                result.Add(new InitShape(members[i].ClrName, i));
+        result.AddRange(required.Where(name => result.All(r => r.ClrName != name)).OrderBy(n => n, StringComparer.Ordinal)
+            .Select(name => new InitShape(name, -1)));
+        return result;
+    }
+
+    private static HashSet<string> RequiredNames(INamedTypeSymbol type)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        for (var current = type; current is not null && current.SpecialType != SpecialType.System_Object
+             && current.SpecialType != SpecialType.System_ValueType; current = current.BaseType)
+            foreach (var member in current.GetMembers())
+                if (!member.IsStatic && member is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true })
+                    names.Add(member.Name);
+        return names;
     }
 
     private bool Fail(INamedTypeSymbol type, string display, string reason)
@@ -355,14 +377,6 @@ internal sealed class Planner
         diagnostics.Add(Diagnostic.Create(JsonLiteDiagnostics.UnsupportedType, Source(site ?? type.Locations.FirstOrDefault()),
             Display(type), via, reason));
         return null;
-    }
-
-    private enum IgnoreKind
-    {
-        None,
-        Always,
-        WhenWritingNull,
-        WhenWritingDefault,
     }
 
     private IgnoreKind Ignore(ImmutableArray<AttributeData> attributes, IPropertySymbol property, string owner)

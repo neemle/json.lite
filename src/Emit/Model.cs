@@ -62,10 +62,20 @@ internal sealed record MemberShape(
     Assign Assign,
     bool Required,
     bool WriteOnlyWhenNotNull,
-    bool MustInitialize,
     bool WriteOnlyWhenNotDefault = false);
 
-internal sealed record ParameterShape(int Member, string? DefaultValue);
+// One argument of the chosen constructor: the generated reader declares a local of TypeDisplay (the parameter's own type)
+// for it and passes that identifier, so the argument converts to the parameter by identity. Member is the index of the
+// serialized member it is read from, or -1 for an ignored one; Literal is the parameter's explicit default, as C# text,
+// or null when it has none (the local then starts as default of its type).
+internal sealed record ArgumentShape(string TypeDisplay, int Member, string? Literal);
+
+// One member the object initializer sets: Member is the index of the serialized member it takes its value from, or -1 for
+// a member nothing is read for (it is set to default).
+internal sealed record InitShape(string ClrName, int Member);
+
+// How an object is created: the chosen constructor's arguments, in parameter order, and the object initializer.
+internal sealed record CreationShape(Seq<ArgumentShape> Arguments, Seq<InitShape> Initializers);
 
 internal sealed record EnumMemberShape(string ClrName, string JsonName, string Value);
 
@@ -77,7 +87,7 @@ internal sealed record TypeShape(
     string Primitive,
     Seq<string> Arguments,
     Seq<MemberShape> Members,
-    Seq<ParameterShape> Parameters,
+    CreationShape? Creation,
     Seq<EnumMemberShape> EnumMembers,
     bool EnumAsString,
     string EnumUnderlying,

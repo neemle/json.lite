@@ -4,6 +4,16 @@
 
 ## Unreleased
 
+- The generated reader holds every constructor argument in a local of the parameter's own type and passes the local by name.
+  Before, an argument for a parameter bound to an ignored member was an untyped `default!` (or a bare `default`), so with
+  overloaded constructors the call was ambiguous (CS0121) or, for `int? p = 5` beside `int p`, bound to another constructor
+  than the chosen one without a word. The generated text of every object with a constructor changes (`new T(a0, a1)`
+  with the locals declared above it); what is read and written does not. A constructor parameter passed by reference
+  (`ref`, `in`, `out`) is now reported as JSONLITE003.
+- The object initializer is computed from the type: every `required` property or field of the type and its base types is
+  set, whether or not it is serialized (read, else `default`), so an ignored or unserialized required member no longer
+  breaks the generated code (CS9035). With a `[SetsRequiredMembers]` constructor a settable required member is no longer
+  set in the initializer (which overwrote what the constructor set) but assigned afterwards, when the input has it.
 - An attribute argument that is an array no longer makes the generator throw (`TypedConstant is an array`). The planner
   read arguments in several places and Roslyn throws when an array is read as a value; every argument is now read
   through one function that reads only a primitive, an enum value or a type of the expected type, and a banned-API
