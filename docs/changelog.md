@@ -11,6 +11,10 @@
   that carries one decides: an `Always` on an override leaves the member out, a `Never` on an override keeps it, and a
   declaration that carries none defers to its base declaration. See [supported shapes](supported-shapes.md). The name,
   `required` and other attributes of a slot are still read from its root declaration.
+- A property that a more derived type hides with a field, a method, a nested type or a non-public property of the same name
+  that the generated code can reach is no longer written or read through that other member (it was bound by name); it is
+  left out of the codec. A constructor parameter binds to the property of exactly its name before one that differs only in
+  case, and several that differ only in case are reported as JSONLITE003.
 - The generated reader holds every constructor argument in a local of the parameter's own type and passes the local by name.
   Before, an argument for a parameter bound to an ignored member was an untyped `default!` (or a bare `default`), so with
   overloaded constructors the call was ambiguous (CS0121) or, for `int? p = 5` beside `int p`, bound to another constructor

@@ -49,6 +49,10 @@
   the virtual member it overrides carries, and an explicit `Never` on an override keeps a member its base declaration ignores.
   A declaration that carries none (no ignore attribute, or one whose `Condition` cannot be read, which is JSONLITE004) defers to the next
   base declaration. A member that hides a base member (`new`) starts a slot of its own: what it hides carries nothing for it.
+  The generated code reaches a member by its name on a value of the type, so a property that a more derived type hides with a
+  member of the same name the generated code can reach (a field, a method, a nested type, a non-public property such as `internal`) is
+  out of reach: it is neither written nor read, it reserves no JSON name, and no constructor parameter binds to it. A hiding member
+  that is private or protected hides nothing.
   The name, `required`, string-enum and other attributes of a slot are still those of its root declaration (the virtual member).
   A codec is planned for one type: a value handed to the codec of its base type is written as that base type's object.
   An attribute named by `JsonLiteIgnoreAttributes` is read for a `Condition` that is one of the four values above (named,
