@@ -194,17 +194,15 @@ internal sealed partial class Planner
     {
         CheckUnsupportedAttributes(type, type.GetAttributes(), display);
         var members = new List<MemberShape>();
-        var symbols = new List<IPropertySymbol>();
-        var ignored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var entries = new List<(string JsonName, int Member)>();
-        foreach (var slot in ResolveSlots(type, display))
+        var slots = ResolveSlots(type, display);
+        foreach (var slot in slots)
         {
             // The accessors, the type and the attributes are the root's; a diagnostic points at the declaration the type exposes.
             var property = slot.Root;
             var exposed = slot.MostDerived;
             if (slot.Inclusion == Inclusion.Excluded)
             {
-                ignored.Add(slot.Name);
                 entries.Add((JsonName(property, slot.Attributes), -1));
                 continue;
             }
@@ -219,14 +217,13 @@ internal sealed partial class Planner
             members.Add(new MemberShape(property.Name, JsonName(property, slot.Attributes), typeId, Display(Strip(property.Type)),
                 assign, property.IsRequired || exposed.IsRequired || slot.Attributes.Any(a => Is(a, JsonLiteRequired) || Is(a, JsonRequiredAttribute)),
                 whenNotNull, slot.Ignore == IgnoreKind.WhenWritingDefault));
-            symbols.Add(property);
             entries.Add((members[members.Count - 1].JsonName, members.Count - 1));
         }
-        TakeIgnoredSlots(entries, members, symbols);
+        TakeIgnoredSlots(entries, members);
         var duplicates = members.GroupBy(m => m.JsonName, StringComparer.Ordinal).Where(g => g.Count() > 1);
         foreach (var duplicate in duplicates)
             Report(JsonLiteDiagnostics.DuplicateName, type, display, duplicate.Key);
-        if (!Constructor(type, display, members, symbols, ignored, out var chosen, out var arguments)) return null;
+        if (!Constructor(type, display, members, slots, out var chosen, out var arguments)) return null;
         return Shape(id, display, ShapeKind.Object, type) with
         {
             Members = new Seq<MemberShape>(members),
@@ -235,8 +232,8 @@ internal sealed partial class Planner
         };
     }
 
-    private bool Constructor(INamedTypeSymbol type, string display, List<MemberShape> members, List<IPropertySymbol> symbols,
-        HashSet<string> ignored, out IMethodSymbol chosen, out List<ArgumentShape> arguments)
+    private bool Constructor(INamedTypeSymbol type, string display, List<MemberShape> members, List<PropertySlot> slots,
+        out IMethodSymbol chosen, out List<ArgumentShape> arguments)
     {
         arguments = new List<ArgumentShape>();
         chosen = null!;
@@ -268,15 +265,22 @@ internal sealed partial class Planner
                 return Fail(type, display, $"the constructor parameter '{parameter.Name}' is passed by reference ({parameter.RefKind})");
             if (parameter.Type is IPointerTypeSymbol or IFunctionPointerTypeSymbol || parameter.Type.IsRefLikeType)
                 return Fail(type, display, $"the constructor parameter '{parameter.Name}' has a type that a local of the generated reader cannot hold ({Display(parameter.Type)})");
-            var index = symbols.FindIndex(p => string.Equals(p.Name, parameter.Name, StringComparison.OrdinalIgnoreCase));
-            if (index < 0 && !ignored.Contains(parameter.Name))
-                return Fail(type, display, $"the constructor parameter '{parameter.Name}' matches no serialized property");
+            // A parameter binds to a slot by name: the slot of exactly that name, else the one slot whose name differs from it
+            // only in case. A slot binds when it is serialized (a member exists for it) or excluded (the argument is a default).
+            var candidates = slots.Where(slot => string.Equals(slot.Name, parameter.Name, StringComparison.OrdinalIgnoreCase)
+                && (slot.Inclusion == Inclusion.Excluded || members.Any(m => m.ClrName == slot.Name))).ToList();
+            var bound = candidates.FirstOrDefault(slot => slot.Name == parameter.Name) ?? (candidates.Count == 1 ? candidates[0] : null);
+            if (bound is null)
+                return Fail(type, display, candidates.Count == 0
+                    ? $"the constructor parameter '{parameter.Name}' matches no serialized property"
+                    : $"the constructor parameter '{parameter.Name}' matches several properties that differ only in case ({string.Join(", ", candidates.Select(c => c.Name))})");
+            var index = bound.Inclusion == Inclusion.Excluded ? -1 : members.FindIndex(m => m.ClrName == bound.Name);
             if (index >= 0)
             {
-                if (!SymbolEqualityComparer.Default.Equals(Strip(symbols[index].Type), Strip(parameter.Type)))
+                if (!SymbolEqualityComparer.Default.Equals(Strip(bound.Root.Type), Strip(parameter.Type)))
                     return Fail(type, display, $"the constructor parameter '{parameter.Name}' does not have the type of its property");
                 if (arguments.Any(a => a.Member == index))
-                    return Fail(type, display, $"more than one constructor parameter binds to the property '{symbols[index].Name}'");
+                    return Fail(type, display, $"more than one constructor parameter binds to the property '{bound.Name}'");
                 members[index] = members[index] with { Assign = Assign.Constructor };
             }
             arguments.Add(new ArgumentShape(Display(parameter.Type), index, DefaultValue(parameter)));
@@ -527,8 +531,7 @@ internal sealed partial class Planner
 
     // A member whose JSON name an earlier [JsonIgnore] member already holds takes that member's place in the order, as
     // System.Text.Json replaces an ignored property in its slot.
-    private static void TakeIgnoredSlots(List<(string JsonName, int Member)> entries, List<MemberShape> members,
-        List<IPropertySymbol> symbols)
+    private static void TakeIgnoredSlots(List<(string JsonName, int Member)> entries, List<MemberShape> members)
     {
         var placed = new List<int>();
         var slots = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -547,12 +550,9 @@ internal sealed partial class Planner
         }
         var order = placed.Where(i => i >= 0).ToList();
         if (order.SequenceEqual(Enumerable.Range(0, members.Count))) return;
-        var reorderedMembers = order.Select(i => members[i]).ToList();
-        var reorderedSymbols = order.Select(i => symbols[i]).ToList();
+        var reordered = order.Select(i => members[i]).ToList();
         members.Clear();
-        members.AddRange(reorderedMembers);
-        symbols.Clear();
-        symbols.AddRange(reorderedSymbols);
+        members.AddRange(reordered);
     }
 
     // [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] on the type itself, as System.Text.Json reads it.

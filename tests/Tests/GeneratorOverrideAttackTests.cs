@@ -141,4 +141,36 @@ public sealed partial class GeneratorTests
             string.Join("\n", errors.Select(e => e.ToString())) + "\n" + run.Text);
         CodeText.DoesNotContain("WritePropertyName(\"secret\")", run.Text);
     }
+
+    // Provenance (JSON-2 slot policy, FULL, round 1): proposed in the cross-agent attack review, placed unchanged.
+    [Fact]
+    public void Ignored_constructor_slot_does_not_bind_to_a_case_distinct_live_slot()
+    {
+        const string source = """
+            [assembly: Neemle.JsonLite.JsonLiteRoot(typeof(App.C))]
+            namespace App;
+            public sealed class C
+            {
+                [Neemle.JsonLite.JsonLiteConstructor]
+                public C(int Secret) { this.Secret = Secret; }
+
+                [Neemle.JsonLite.JsonLiteIgnore]
+                public int Secret { get; }
+
+                [System.Text.Json.Serialization.JsonPropertyName("public")]
+                public int secret { get; set; }
+            }
+            """;
+
+        var run = Run(source);
+        Assert.Null(run.Exception);
+
+        // Rejecting the ambiguous names is also safe.
+        if (run.Diagnostics.Any(d => d.Id == "JSONLITE003")) return;
+
+        Assert.Empty(run.Diagnostics);
+        Assert.True(run.Output.GetDiagnostics().All(
+            d => d.Severity != Microsoft.CodeAnalysis.DiagnosticSeverity.Error), Errors(run));
+        CodeText.DoesNotContain("int a0 = m0;", run.Text);
+    }
 }

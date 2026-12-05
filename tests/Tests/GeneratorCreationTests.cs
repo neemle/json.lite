@@ -140,4 +140,39 @@ public sealed partial class GeneratorTests
         Assert.Null(run.Exception);
         Assert.Contains(run.Diagnostics, d => d.Id == "JSONLITE003" && d.GetMessage().Contains("more than one constructor parameter binds to the property 'P'"));
     }
+
+    [Fact]
+    public void A_parameter_binds_to_the_slot_of_its_exact_name_before_one_that_differs_in_case()
+    {
+        var run = Run("[assembly: Neemle.JsonLite.JsonLiteRoot(typeof(App.C))]\nnamespace App; public sealed class C { "
+            + "[Neemle.JsonLite.JsonLiteConstructor] public C(int Secret, int other) { this.Secret = Secret; this.other = other; } "
+            + "[Neemle.JsonLite.JsonLiteIgnore] public int Secret { get; } public int other { get; } [System.Text.Json.Serialization.JsonPropertyName(\"s\")] public int secret { get; set; } }");
+        Assert.Null(run.Exception);
+        Assert.Empty(run.Diagnostics);
+        Assert.True(run.Output.GetDiagnostics().All(d => d.Severity != DiagnosticSeverity.Error), Errors(run));
+        // Secret is the ignored slot, so its argument is a default; other is read; the live secret is not a constructor argument.
+        CodeText.Contains("int a0 = default(int)!;", run.Text);
+        CodeText.Contains("int a1 = m0;", run.Text);
+        CodeText.Contains("result.secret = m1", run.Text);
+    }
+
+    [Fact]
+    public void A_parameter_that_matches_several_properties_differing_only_in_case_is_reported()
+    {
+        var run = Run("[assembly: Neemle.JsonLite.JsonLiteRoot(typeof(App.C))]\nnamespace App; public sealed class C { "
+            + "[Neemle.JsonLite.JsonLiteConstructor] public C(int SECRET) { } "
+            + "[Neemle.JsonLite.JsonLiteIgnore] public int Secret { get; } [System.Text.Json.Serialization.JsonPropertyName(\"s\")] public int secret { get; set; } }");
+        Assert.Null(run.Exception);
+        Assert.Contains(run.Diagnostics, d => d.Id == "JSONLITE003" && d.GetMessage().Contains("differ only in case (Secret, secret)"));
+    }
+
+    [Fact]
+    public void A_parameter_of_a_property_whose_type_is_not_supported_matches_no_serialized_property()
+    {
+        var run = Run("[assembly: Neemle.JsonLite.JsonLiteRoot(typeof(App.C))]\nnamespace App; public sealed class C { "
+            + "[Neemle.JsonLite.JsonLiteConstructor] public C(object x) { X = x; } public object X { get; } public int N { get; set; } }");
+        Assert.Null(run.Exception);
+        Assert.Contains(run.Diagnostics, d => d.Id == "JSONLITE001");
+        Assert.Contains(run.Diagnostics, d => d.Id == "JSONLITE003" && d.GetMessage().Contains("matches no serialized property"));
+    }
 }
