@@ -19,7 +19,7 @@ holds a raw symbol (a property type, a type argument, a parameter type, a root) 
 
 `Admit` counts the parts of the type with one iterative walk (a stack, no recursion) over type arguments, array element
 types, pointed-at types, function pointer return and parameter types and containing types, and stops counting just past the
-limit. It charges the parts to the fuel, and only a type within the limits is formatted.
+limit; the children of a part are queued only while they can still matter, so a type of thousands of type arguments costs the same few hundred steps. It charges the parts to the fuel, and only a type within the limits is formatted. A rejected type is named by its generic definition, or by its arity when it has more than 16 type parameters.
 
 This is a guardrail enforced by the analyzer, not a proof: `default(Sized)`, reflection and `object.ToString()` on a symbol
 are not seen by it.

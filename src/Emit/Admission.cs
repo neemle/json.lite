@@ -42,6 +42,7 @@ internal sealed partial class Planner
     internal const int MaxTypes = 8192;
     internal const int MaxFuel = 2_000_000;
     private const int ShownCharacters = 64;
+    private const int BriefArity = 16;
 
     private static readonly SymbolDisplayFormat Format = SymbolDisplayFormat.FullyQualifiedFormat
         .WithMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers | SymbolDisplayMiscellaneousOptions.UseSpecialTypes);
@@ -87,15 +88,26 @@ internal sealed partial class Planner
             else if (part is IFunctionPointerTypeSymbol function)
             {
                 pending.Push(function.Signature.ReturnType);
-                foreach (var parameter in function.Signature.Parameters) pending.Push(parameter.Type);
+                PushChildren(pending, count, function.Signature.Parameters.Select(parameter => parameter.Type));
             }
             else if (part is INamedTypeSymbol named)
             {
-                foreach (var argument in named.TypeArguments) pending.Push(argument);
+                PushChildren(pending, count, named.TypeArguments);
                 if (named.ContainingType is { } outer) pending.Push(outer);
             }
         }
         return count;
+    }
+
+    // The children of a part, as many as can still matter: once the parts counted and the parts waiting are more than the
+    // limit the type is rejected whatever the rest is, so the rest of a very wide argument list is neither visited nor queued.
+    private static void PushChildren(Stack<ITypeSymbol> pending, int count, IEnumerable<ITypeSymbol> children)
+    {
+        foreach (var child in children)
+        {
+            if (pending.Count + count > MaxParts) return;
+            pending.Push(child);
+        }
     }
 
     private Exhausted Limit(ITypeSymbol type, Location? site, string via, string what) => new(Diagnostic.Create(
@@ -114,8 +126,12 @@ internal sealed partial class Planner
             type = array.ElementType;
             ranks++;
         }
-#pragma warning disable RS0030 // the second formatting site: the definition of a rejected type, whose size is its source text
-        var name = type is INamedTypeSymbol named ? named.OriginalDefinition.ToDisplayString(Format) : type.TypeKind.ToString();
+        // The definition of a generic type is named with its type parameters, up to BriefArity of them: a definition of thousands
+        // of parameters is source text too, but it is named by its arity, not formatted.
+#pragma warning disable RS0030 // the second formatting site: the definition of a rejected type, whose size is bounded here
+        var name = type is INamedTypeSymbol named
+            ? named.Arity > BriefArity ? $"{named.Name}<{named.Arity} type parameters>" : named.OriginalDefinition.ToDisplayString(Format)
+            : type.TypeKind.ToString();
 #pragma warning restore RS0030
         return name + string.Concat(Enumerable.Repeat("[]", ranks));
     }
