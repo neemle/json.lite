@@ -27,6 +27,7 @@ dotnet test tests/Tests -c Release
 | 📊 [Coverage gate](coverage-gate.md) | CI says something is uncovered |
 | ⚙️ [Continuous integration](ci.md) | What runs on every push |
 | 🚀 [Releasing](releasing.md) | Shipping a version to NuGet |
+| 🧮 [Planner budget](planner-budget.md) | Why the planner stops where it does: the limits and the termination argument |
 
 ## Rules for a change
 

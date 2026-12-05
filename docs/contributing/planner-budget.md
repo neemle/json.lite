@@ -1,0 +1,63 @@
+[← Contributing](README.md)
+
+# Planner budget
+
+The planner walks a type graph and writes one codec per **closed type** it reaches. A graph can be endless, or finite and
+astronomically large, without any type in it being large or any path being deep: `Node<T>` holding `Node<List<T>>` is a new
+closed type at every level, and a fan of two members per level (`L0<T>` holding `L1<Pair<T, int>>` and `L1<Pair<T, long>>`)
+holds 2^(n+2) - 3 of them. The cycle guard (the same closed type met again) sees neither. So every type the planner touches
+passes **one choke point**, and the planner owns a budget.
+
+## The choke point
+
+`Planner.Admit(ITypeSymbol, site, via)` returns a `Sized` (the type and its display string). `Sized` can be created only by
+`Admit` (`Sized.Create` is a banned API, with one suppression at that call), and `ISymbol.ToDisplayString`,
+`ToDisplayParts` and `ToMinimalDisplay…` are banned in `src/Emit` (`BannedSymbols.txt`, RS0030, an error), with two
+suppressions, both in `Admission.cs`: `Admit` formatting an admitted type, and `Brief` naming a rejected one. `Visit`,
+`Build`, `ObjectShape`, the slot code and the constructor binding take `Sized`, never a raw `ITypeSymbol`; each place that
+holds a raw symbol (a property type, a type argument, a parameter type, a root) calls `Admit` first.
+
+`Admit` counts the parts of the type with one iterative walk (a stack, no recursion) over type arguments, array element
+types, pointed-at types, function pointer return and parameter types and containing types, and stops counting just past the
+limit. It charges the parts to the fuel, and only a type within the limits is formatted.
+
+This is a guardrail enforced by the analyzer, not a proof: `default(Sized)`, reflection and `object.ToString()` on a symbol
+are not seen by it.
+
+## The limits
+
+| Limit | Value | Why |
+|---|---|---|
+| Depth | 64 types in one path | System.Text.Json's reader stops at the same depth; no model nests 64 types in one path. Checked after the already-building and already-planned lookups, so a cycle of any length is fine |
+| Parts of one closed type | 256 | `Dictionary<string, List<Foo<Bar>>>` has 7; a type of 256 is far beyond a written one |
+| Distinct closed types in one plan | 8,192 | One codec per closed type goes into one generated class. 8,191 real classes plan in about a second; the wide fan reaches the cap after 13 levels, where no other limit fires |
+| Fuel | 2,000,000 parts | Every `Admit` is charged its type's parts, so a repeated visit of a cached type is charged too. 8,192 types of 256 parts would be 2,097,152, so the fuel bounds what the type cap does not |
+
+Reaching a limit throws one private exception from `Admit` (or from `Visit`, for the depth and the number of types), caught
+once in `Plan`. The result is an **error plan**: JSONLITE001, no type, nothing registered, and the diagnostics the root
+being planned had reported before the limit are dropped with it (the diagnostics of roots completed before it stay). A
+completed shape may name one that was abandoned, so none is kept. Which root reports follows the order of the roots.
+Cancellation is not a limit: `OperationCanceledException` propagates.
+
+## Why planning ends
+
+- Every step of the walk is a `Visit`, and every `Visit` of a type is preceded by an `Admit` of it, which charges at least
+  one unit of fuel. So the number of steps is at most the fuel, 2,000,000.
+- A `Visit` either returns from the cache (the type is being built or was planned) or builds a **new** closed type, and the
+  number of new closed types is at most 8,192.
+- The recursion is at most 64 `Visit`s deep (the depth check comes after the cache lookups and before the descent), so the
+  stack is bounded; a loop inside one type runs over that type's declared members, which are source text.
+- Formatting happens only after counting, so the cost of naming a type is at most 256 parts; a rejected type is named by
+  its generic definition (source-sized), never by formatting it whole.
+
+The one thing these do not bound is work that a type does without visiting a type: a member loop is as long as the member list
+of the type, and the bases of a type are read by name and attributes only (no type argument is walked, a type that is walked
+is admitted first).
+
+## Testing a limit
+
+A planner that does not stop must fail a test, not hang or kill the test host. The tests that can hit a limit run on a thread
+with a 512 MB stack, with a cancellation token and a join (`Bounded` in `GeneratorExpandingGenericTests.cs`). A real stack
+overflow cannot be caught in the process, so no test depends on catching one. Each limit has a test at the limit and one past
+it (`GeneratorFuelBudgetTests.cs`), and families that would use unbounded memory without the limit (a type whose size doubles
+at every level) are tested as finite chains.

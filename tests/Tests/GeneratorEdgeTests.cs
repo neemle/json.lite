@@ -440,8 +440,8 @@ public sealed partial class GeneratorTests
             [System.AttributeUsage(System.AttributeTargets.All)] public sealed class MarkAttribute : System.Attribute { }
             public sealed class Root { [Mark] public Missing M { get; set; } }
             """);
-        Assert.Equal("global::Root", Planner.Display(Assert.Single(JsonLiteRoots.Collect(compilation, null!))));
-        Assert.Equal("global::Root", Planner.Display(Assert.Single(JsonLiteRoots.Collect(compilation, new[] { "MarkAttribute" }))));
+        Assert.Equal("global::Root", CodeText.Display(Assert.Single(JsonLiteRoots.Collect(compilation, null!))));
+        Assert.Equal("global::Root", CodeText.Display(Assert.Single(JsonLiteRoots.Collect(compilation, new[] { "MarkAttribute" }))));
     }
 
     [Theory]

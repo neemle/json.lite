@@ -22,9 +22,6 @@ internal sealed partial class Planner
     private const string SetsRequiredMembers = "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute";
     private const string JsonLiteDisallowUnmapped = "Neemle.JsonLite.JsonLiteDisallowUnmappedAttribute";
 
-    private static readonly SymbolDisplayFormat Format = SymbolDisplayFormat.FullyQualifiedFormat
-        .WithMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers | SymbolDisplayMiscellaneousOptions.UseSpecialTypes);
-
     private static readonly ImmutableHashSet<string> ListDefinitions = ImmutableHashSet.Create(StringComparer.Ordinal,
         "System.Collections.Generic.List`1", "System.Collections.Generic.IList`1", "System.Collections.Generic.ICollection`1",
         "System.Collections.Generic.IEnumerable`1", "System.Collections.Generic.IReadOnlyList`1",
@@ -62,10 +59,25 @@ internal sealed partial class Planner
         foreach (var (property, value) in options.InvalidSettings)
             planner.diagnostics.Add(Diagnostic.Create(JsonLiteDiagnostics.InvalidBuildProperty, Location.None, property, value,
                 property == "JsonLiteNaming" ? "CamelCase or AsDeclared" : "Number or String"));
-        foreach (var root in roots)
+        var mark = 0;
+        try
         {
-            cancellation.ThrowIfCancellationRequested();
-            planner.Root(root);
+            foreach (var root in roots)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                mark = planner.diagnostics.Count;
+                planner.Root(root);
+            }
+        }
+        catch (Exhausted exhausted)
+        {
+            // An error plan: a completed shape may name one that was abandoned, so none is kept and nothing is generated. What
+            // the root being planned reported before the limit was found is dropped with it (it is a report on a type that
+            // was not planned to the end); the diagnostics of the roots completed before it stay.
+            planner.diagnostics.RemoveRange(mark, planner.diagnostics.Count - mark);
+            planner.diagnostics.Add(exhausted.Diagnostic);
+            planner.shapes.Clear();
+            planner.registered.Clear();
         }
         var types = planner.shapes.Values.Where(s => s is not null).Select(s => s! with { Register = planner.registered.Contains(s.Id) })
             .OrderBy(s => s.Id, StringComparer.Ordinal).ToImmutableArray();
@@ -79,46 +91,52 @@ internal sealed partial class Planner
 
     private void Root(ITypeSymbol root)
     {
-        if (ContainsTypeParameter(root))
+        var site = root.Locations.FirstOrDefault();
+        var sized = Admit(root, site, "a root");
+        if (ContainsTypeParameter(sized.Type))
         {
-            Report(JsonLiteDiagnostics.InvalidRoot, root, Display(root), "it is an open generic type; name a closed one such as typeof(Box<int>)");
+            Report(JsonLiteDiagnostics.InvalidRoot, site, sized.Display, "it is an open generic type; name a closed one such as typeof(Box<int>)");
             return;
         }
-        var id = Visit(root, false, root.Locations.FirstOrDefault(), "a root");
+        var id = Visit(sized, false, site, "a root");
         if (id is null) return;
         registered.Add(id);
     }
 
-    private string? Visit(ITypeSymbol type, bool stringEnum, Location? site, string via)
+    private string? Visit(Sized type, bool stringEnum, Location? site, string via)
     {
         cancellation.ThrowIfCancellationRequested();
-        type = Strip(type);
-        var display = Display(type);
         var enumAsString = false;
-        if (type.TypeKind == TypeKind.Enum || IsNullableOf(type, out var inner) && inner.TypeKind == TypeKind.Enum)
+        if (type.Type.TypeKind == TypeKind.Enum || IsNullableOf(type.Type, out var inner) && inner.TypeKind == TypeKind.Enum)
         {
-            var enumType = type.TypeKind == TypeKind.Enum ? type : ((INamedTypeSymbol)type).TypeArguments[0];
+            var enumType = type.Type.TypeKind == TypeKind.Enum ? type.Type : ((INamedTypeSymbol)type.Type).TypeArguments[0];
             enumAsString = stringEnum || options.EnumStyle == JsonLiteEnumStyle.String || MarksStringEnum(enumType.GetAttributes());
         }
-        var key = display + (enumAsString ? "|s" : "");
-        var id = Mangle(display, enumAsString);
+        var key = type.Display + (enumAsString ? "|s" : "");
+        var id = Mangle(type.Display, enumAsString);
         if (building.Contains(key)) return id;
         if (shapes.TryGetValue(key, out var known)) return known?.Id;
+        // After the two lookups: a type already being built or planned needs no descent however deep the walk is. Past them,
+        // every iteration of the walk is one more closed type built, so the depth and the number of types bound the walk.
+        if (building.Count >= MaxDepth) throw Limit(type.Type, site, via, $"the type graph is nested more than {MaxDepth} types deep");
+        if (++types > MaxTypes) throw Limit(type.Type, site, via, $"the plan holds more than {MaxTypes} distinct closed types");
         building.Add(key);
-        var shape = Build(type, id, display, enumAsString, site, via);
+        var shape = Build(type, id, enumAsString, site, via);
         building.Remove(key);
         shapes[key] = shape;
         if (shape is not null && shape.Kind is ShapeKind.Object or ShapeKind.Enum)
         {
             var typeLevelString = shape.Kind != ShapeKind.Enum
-                || options.EnumStyle == JsonLiteEnumStyle.String || MarksStringEnum(type.GetAttributes());
+                || options.EnumStyle == JsonLiteEnumStyle.String || MarksStringEnum(type.Type.GetAttributes());
             if (shape.Kind == ShapeKind.Object || typeLevelString == enumAsString) registered.Add(id);
         }
         return shape?.Id;
     }
 
-    private TypeShape? Build(ITypeSymbol type, string id, string display, bool enumAsString, Location? site, string via)
+    private TypeShape? Build(Sized sized, string id, bool enumAsString, Location? site, string via)
     {
+        var type = sized.Type;
+        var display = sized.Display;
         if (!compilation.IsSymbolAccessibleWithin(type, compilation.Assembly))
         {
             Report(JsonLiteDiagnostics.Inaccessible, site ?? type.Locations.FirstOrDefault(), display,
@@ -129,73 +147,75 @@ internal sealed partial class Planner
         {
             var args = new List<string>();
             foreach (var argument in named.TypeArguments)
-                if (Visit(argument, false, site, display) is { } argId) args.Add(argId);
+                if (Visit(Admit(argument, site, display), false, site, display) is { } argId) args.Add(argId);
                 else return null;
-            return Shape(id, display, ShapeKind.Adapter, type) with
+            return Shape(id, sized, ShapeKind.Adapter) with
             {
                 Arguments = new Seq<string>(args), AdapterWrite = adapter.WriteMethod, AdapterRead = adapter.ReadMethod,
             };
         }
         if (Primitive(type) is { } primitive)
-            return Shape(id, display, ShapeKind.Primitive, type) with { Primitive = primitive };
+            return Shape(id, sized, ShapeKind.Primitive) with { Primitive = primitive };
         if (IsNullableOf(type, out var underlying))
-            return Visit(underlying, enumAsString, site, via) is { } u
-                ? Shape(id, display, ShapeKind.Nullable, type) with { Arguments = new Seq<string>(new[] { u }) }
+            return Visit(Admit(underlying, site, via), enumAsString, site, via) is { } u
+                ? Shape(id, sized, ShapeKind.Nullable) with { Arguments = new Seq<string>(new[] { u }) }
                 : null;
         if (type.TypeKind == TypeKind.Enum)
-            return EnumShape((INamedTypeSymbol)type, id, display, enumAsString, site);
+            return EnumShape(sized, id, enumAsString, site);
         if (type is IArrayTypeSymbol array)
         {
-            if (array.Rank != 1) return Unsupported(type, site, via, "only single-dimension arrays are supported");
+            if (array.Rank != 1) return Unsupported(sized, site, via, "only single-dimension arrays are supported");
             if (array.ElementType.SpecialType == SpecialType.System_Byte)
-                return Unsupported(type, site, via, "System.Text.Json writes byte[] as a base64 string, which json.lite does not write; use List<byte> for an array of numbers or an adapter");
-            return Visit(array.ElementType, false, site, display) is { } e
-                ? Shape(id, display, ShapeKind.Array, type) with { Arguments = new Seq<string>(new[] { e }) }
+                return Unsupported(sized, site, via, "System.Text.Json writes byte[] as a base64 string, which json.lite does not write; use List<byte> for an array of numbers or an adapter");
+            return Visit(Admit(array.ElementType, site, display), false, site, display) is { } e
+                ? Shape(id, sized, ShapeKind.Array) with { Arguments = new Seq<string>(new[] { e }) }
                 : null;
         }
         if (type is INamedTypeSymbol generic && generic.IsGenericType)
         {
             var definition = MetadataName(generic.OriginalDefinition);
             if (ListDefinitions.Contains(definition))
-                return Visit(generic.TypeArguments[0], false, site, display) is { } e
-                    ? Shape(id, display, ShapeKind.List, type) with { Arguments = new Seq<string>(new[] { e }) }
+                return Visit(Admit(generic.TypeArguments[0], site, display), false, site, display) is { } e
+                    ? Shape(id, sized, ShapeKind.List) with { Arguments = new Seq<string>(new[] { e }) }
                     : null;
             if (DictionaryDefinitions.Contains(definition))
             {
                 if (generic.TypeArguments[0].SpecialType != SpecialType.System_String)
-                    return Unsupported(type, site, via, "dictionary keys must be strings");
-                return Visit(generic.TypeArguments[1], false, site, display) is { } v
-                    ? Shape(id, display, ShapeKind.Dictionary, type) with { Arguments = new Seq<string>(new[] { v }) }
+                    return Unsupported(sized, site, via, "dictionary keys must be strings");
+                return Visit(Admit(generic.TypeArguments[1], site, display), false, site, display) is { } v
+                    ? Shape(id, sized, ShapeKind.Dictionary) with { Arguments = new Seq<string>(new[] { v }) }
                     : null;
             }
         }
         if (type.SpecialType == SpecialType.System_Object)
-            return Unsupported(type, site, via, "object has no shape to write; use JsonLiteValue for arbitrary JSON");
+            return Unsupported(sized, site, via, "object has no shape to write; use JsonLiteValue for arbitrary JSON");
         if (type.TypeKind == TypeKind.Interface)
-            return Unsupported(type, site, via, "an interface is not expanded; use a concrete type or an adapter");
+            return Unsupported(sized, site, via, "an interface is not expanded; use a concrete type or an adapter");
         if (type.TypeKind == TypeKind.Delegate)
-            return Unsupported(type, site, via, "a delegate is not data");
+            return Unsupported(sized, site, via, "a delegate is not data");
         // Enums, arrays, interfaces and delegates are settled above; what is left besides a class or a struct (a pointer,
         // a function pointer, dynamic, an unresolved type) has no shape.
         if (type.TypeKind is not (TypeKind.Class or TypeKind.Struct))
-            return Unsupported(type, site, via, "the type has no JSON shape");
+            return Unsupported(sized, site, via, "the type has no JSON shape");
         if (type.IsAbstract)
-            return Unsupported(type, site, via, "an abstract type is not expanded; use a concrete type or an adapter");
+            return Unsupported(sized, site, via, "an abstract type is not expanded; use a concrete type or an adapter");
         if (type is INamedTypeSymbol { IsTupleType: true })
-            return Unsupported(type, site, via, "tuples are not supported; use a record");
+            return Unsupported(sized, site, via, "tuples are not supported; use a record");
         if (type.IsStatic || type.IsRefLikeType)
-            return Unsupported(type, site, via, "the type has no JSON shape");
+            return Unsupported(sized, site, via, "the type has no JSON shape");
         if (IsFramework(type))
-            return Unsupported(type, site, via, "a framework type is not expanded into its properties; use a supported type or an adapter");
-        return ObjectShape((INamedTypeSymbol)type, id, display, site);
+            return Unsupported(sized, site, via, "a framework type is not expanded into its properties; use a supported type or an adapter");
+        return ObjectShape(sized, id, site);
     }
 
-    private TypeShape? ObjectShape(INamedTypeSymbol type, string id, string display, Location? site)
+    private TypeShape? ObjectShape(Sized sized, string id, Location? site)
     {
-        CheckUnsupportedAttributes(type, type.GetAttributes(), display);
+        var type = (INamedTypeSymbol)sized.Type;
+        var display = sized.Display;
+        CheckUnsupportedAttributes(type.Locations.FirstOrDefault(), type.GetAttributes(), display);
         var members = new List<MemberShape>();
         var entries = new List<(string JsonName, int Member)>();
-        var slots = ResolveSlots(type, display);
+        var slots = ResolveSlots(sized);
         foreach (var slot in slots)
         {
             // The accessors, the type and the attributes are the root's; a diagnostic points at the declaration the type exposes.
@@ -207,14 +227,15 @@ internal sealed partial class Planner
                 continue;
             }
             if (slot.Inclusion == Inclusion.Unsupported) continue;
-            CheckUnsupportedAttributes(property, slot.Attributes, display + "." + slot.Name);
+            CheckUnsupportedAttributes(property.Locations.FirstOrDefault(), slot.Attributes, display + "." + slot.Name);
             var memberString = MarksStringEnum(slot.Attributes);
-            var typeId = Visit(property.Type, memberString, exposed.Locations.FirstOrDefault(), display + "." + slot.Name);
+            var propertyType = Admit(property.Type, exposed.Locations.FirstOrDefault(), display + "." + slot.Name);
+            var typeId = Visit(propertyType, memberString, exposed.Locations.FirstOrDefault(), display + "." + slot.Name);
             if (typeId is null) continue;
             var setter = property.SetMethod is { DeclaredAccessibility: Accessibility.Public };
             var assign = !setter ? Assign.None : property.SetMethod!.IsInitOnly ? Assign.Init : Assign.Setter;
             var whenNotNull = slot.Ignore == IgnoreKind.WhenWritingNull && CanBeNull(property.Type);
-            members.Add(new MemberShape(property.Name, JsonName(property, slot.Attributes), typeId, Display(Strip(property.Type)),
+            members.Add(new MemberShape(property.Name, JsonName(property, slot.Attributes), typeId, propertyType.Display,
                 assign, property.IsRequired || exposed.IsRequired || slot.Attributes.Any(a => Is(a, JsonLiteRequired) || Is(a, JsonRequiredAttribute)),
                 whenNotNull, slot.Ignore == IgnoreKind.WhenWritingDefault));
             entries.Add((members[members.Count - 1].JsonName, members.Count - 1));
@@ -222,9 +243,9 @@ internal sealed partial class Planner
         TakeIgnoredSlots(entries, members);
         var duplicates = members.GroupBy(m => m.JsonName, StringComparer.Ordinal).Where(g => g.Count() > 1);
         foreach (var duplicate in duplicates)
-            Report(JsonLiteDiagnostics.DuplicateName, type, display, duplicate.Key);
-        if (!Constructor(type, display, members, slots, out var chosen, out var arguments)) return null;
-        return Shape(id, display, ShapeKind.Object, type) with
+            Report(JsonLiteDiagnostics.DuplicateName, type.Locations.FirstOrDefault(), display, duplicate.Key);
+        if (!Constructor(sized, members, slots, out var chosen, out var arguments)) return null;
+        return Shape(id, sized, ShapeKind.Object) with
         {
             Members = new Seq<MemberShape>(members),
             Creation = new CreationShape(new Seq<ArgumentShape>(arguments), new Seq<InitShape>(Initializers(type, chosen, members))),
@@ -232,15 +253,16 @@ internal sealed partial class Planner
         };
     }
 
-    private bool Constructor(INamedTypeSymbol type, string display, List<MemberShape> members, List<PropertySlot> slots,
+    private bool Constructor(Sized sized, List<MemberShape> members, List<PropertySlot> slots,
         out IMethodSymbol chosen, out List<ArgumentShape> arguments)
     {
+        var type = (INamedTypeSymbol)sized.Type;
         arguments = new List<ArgumentShape>();
         chosen = null!;
         var constructors = type.InstanceConstructors.Where(c => !c.IsImplicitlyDeclared || c.Parameters.Length == 0).ToList();
         var marked = constructors.Where(c => c.GetAttributes().Any(a => Is(a, JsonLiteConstructor) || Is(a, JsonConstructorAttribute))).ToList();
         if (marked.Count > 1)
-            return Fail(type, display, "more than one constructor carries [JsonLiteConstructor] or [JsonConstructor]");
+            return Fail(sized, "more than one constructor carries [JsonLiteConstructor] or [JsonConstructor]");
         if (marked.Count == 1) chosen = marked[0];
         else
         {
@@ -251,39 +273,41 @@ internal sealed partial class Planner
             if (chosen is null)
             {
                 if (visible.Count != 1)
-                    return Fail(type, display, visible.Count == 0
+                    return Fail(sized, visible.Count == 0
                         ? "it has no public constructor"
                         : "it has several public constructors and none without parameters; mark one with [JsonLiteConstructor]");
                 chosen = visible[0];
             }
         }
         if (!compilation.IsSymbolAccessibleWithin(chosen, compilation.Assembly))
-            return Fail(type, display, "the chosen constructor is not accessible to this assembly");
+            return Fail(sized, "the chosen constructor is not accessible to this assembly");
         foreach (var parameter in chosen.Parameters)
         {
             if (parameter.RefKind != RefKind.None)
-                return Fail(type, display, $"the constructor parameter '{parameter.Name}' is passed by reference ({parameter.RefKind})");
+                return Fail(sized, $"the constructor parameter '{parameter.Name}' is passed by reference ({parameter.RefKind})");
+            var parameterType = Admit(parameter.Type, parameter.Locations.FirstOrDefault(), sized.Display + "(" + parameter.Name + ")");
             if (parameter.Type is IPointerTypeSymbol or IFunctionPointerTypeSymbol || parameter.Type.IsRefLikeType)
-                return Fail(type, display, $"the constructor parameter '{parameter.Name}' has a type that a local of the generated reader cannot hold ({Display(parameter.Type)})");
+                return Fail(sized, $"the constructor parameter '{parameter.Name}' has a type that a local of the generated reader cannot hold ({parameterType.Display})");
             // A parameter binds to a slot by name: the slot of exactly that name, else the one slot whose name differs from it
             // only in case. A slot binds when it is serialized (a member exists for it) or excluded (the argument is a default).
             var candidates = slots.Where(slot => string.Equals(slot.Name, parameter.Name, StringComparison.OrdinalIgnoreCase)
                 && (slot.Inclusion == Inclusion.Excluded || members.Any(m => m.ClrName == slot.Name))).ToList();
             var bound = candidates.FirstOrDefault(slot => slot.Name == parameter.Name) ?? (candidates.Count == 1 ? candidates[0] : null);
             if (bound is null)
-                return Fail(type, display, candidates.Count == 0
+                return Fail(sized, candidates.Count == 0
                     ? $"the constructor parameter '{parameter.Name}' matches no serialized property"
                     : $"the constructor parameter '{parameter.Name}' matches several properties that differ only in case ({string.Join(", ", candidates.Select(c => c.Name))})");
             var index = bound.Inclusion == Inclusion.Excluded ? -1 : members.FindIndex(m => m.ClrName == bound.Name);
             if (index >= 0)
             {
-                if (!SymbolEqualityComparer.Default.Equals(Strip(bound.Root.Type), Strip(parameter.Type)))
-                    return Fail(type, display, $"the constructor parameter '{parameter.Name}' does not have the type of its property");
+                var slotType = Admit(bound.Root.Type, parameter.Locations.FirstOrDefault(), sized.Display + "." + bound.Name);
+                if (!SymbolEqualityComparer.Default.Equals(slotType.Type, parameterType.Type))
+                    return Fail(sized, $"the constructor parameter '{parameter.Name}' does not have the type of its property");
                 if (arguments.Any(a => a.Member == index))
-                    return Fail(type, display, $"more than one constructor parameter binds to the property '{bound.Name}'");
+                    return Fail(sized, $"more than one constructor parameter binds to the property '{bound.Name}'");
                 members[index] = members[index] with { Assign = Assign.Constructor };
             }
-            arguments.Add(new ArgumentShape(Display(parameter.Type), index, DefaultValue(parameter)));
+            arguments.Add(new ArgumentShape(parameterType.Display, index, DefaultValue(parameter, parameterType)));
         }
         return true;
     }
@@ -317,9 +341,9 @@ internal sealed partial class Planner
         return names;
     }
 
-    private bool Fail(INamedTypeSymbol type, string display, string reason)
+    private bool Fail(Sized type, string reason)
     {
-        Report(JsonLiteDiagnostics.NoConstructor, type, display, reason);
+        Report(JsonLiteDiagnostics.NoConstructor, type.Type.Locations.FirstOrDefault(), type.Display, reason);
         return false;
     }
 
@@ -327,11 +351,10 @@ internal sealed partial class Planner
         type.IsRecord && constructor.Parameters.Length == 1
         && SymbolEqualityComparer.Default.Equals(constructor.Parameters[0].Type, type);
 
-    private static string? DefaultValue(IParameterSymbol parameter)
+    private string? DefaultValue(IParameterSymbol parameter, Sized parameterType)
     {
         if (!parameter.HasExplicitDefaultValue) return null;
         var value = parameter.ExplicitDefaultValue;
-        var type = Strip(parameter.Type);
         if (value is null) return "default";
         var literal = value switch
         {
@@ -343,13 +366,16 @@ internal sealed partial class Planner
             decimal m => m.ToString(CultureInfo.InvariantCulture) + "M",
             _ => ((IFormattable)value).ToString(null, CultureInfo.InvariantCulture),
         };
-        var target = type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } n2
-            ? n2.TypeArguments[0] : type;
-        return value is string or bool ? literal : "(" + Display(target) + ")(" + literal + ")";
+        if (value is string or bool) return literal;
+        var target = parameterType.Type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } n2
+            ? Admit(n2.TypeArguments[0], parameter.Locations.FirstOrDefault(), parameter.Name) : parameterType;
+        return "(" + target.Display + ")(" + literal + ")";
     }
 
-    private TypeShape? EnumShape(INamedTypeSymbol type, string id, string display, bool asString, Location? site)
+    private TypeShape? EnumShape(Sized sized, string id, bool asString, Location? site)
     {
+        var type = (INamedTypeSymbol)sized.Type;
+        var display = sized.Display;
         var underlying = type.EnumUnderlyingType!;
         if (asString && type.GetAttributes().Any(a => Is(a, "System.FlagsAttribute")))
         {
@@ -367,19 +393,19 @@ internal sealed partial class Planner
                 name = AttributeArguments.FirstString(renamed)!;
             if (values.Add(value)) members.Add(new EnumMemberShape(field.Name, name, value));
         }
-        return Shape(id, display, ShapeKind.Enum, type) with
+        return Shape(id, sized, ShapeKind.Enum) with
         {
-            EnumMembers = new Seq<EnumMemberShape>(members), EnumAsString = asString, EnumUnderlying = Display(underlying),
+            EnumMembers = new Seq<EnumMemberShape>(members), EnumAsString = asString, EnumUnderlying = Admit(underlying, site, display).Display,
         };
     }
 
-    private static TypeShape Shape(string id, string display, ShapeKind kind, ITypeSymbol type) => new(
-        id, display, kind, type.IsReferenceType, "", default, default, default, default, false, "", "", "", false);
+    private static TypeShape Shape(string id, Sized type, ShapeKind kind) => new(
+        id, type.Display, kind, type.Type.IsReferenceType, "", default, default, default, default, false, "", "", "", false);
 
-    private TypeShape? Unsupported(ITypeSymbol type, Location? site, string via, string reason)
+    private TypeShape? Unsupported(Sized type, Location? site, string via, string reason)
     {
-        diagnostics.Add(Diagnostic.Create(JsonLiteDiagnostics.UnsupportedType, Source(site ?? type.Locations.FirstOrDefault()),
-            Display(type), via, reason));
+        diagnostics.Add(Diagnostic.Create(JsonLiteDiagnostics.UnsupportedType, Source(site ?? type.Type.Locations.FirstOrDefault()),
+            type.Display, via, reason));
         return null;
     }
 
@@ -402,7 +428,7 @@ internal sealed partial class Planner
         // attributes and keeps it too); a Condition that is written, whatever it is, never passes for "no condition".
         if (!AttributeArguments.TryRead<object>(condition, out var value))
         {
-            Report(JsonLiteDiagnostics.UnsupportedAttribute, property, "Condition = " + condition.Kind, owner + "." + property.Name);
+            Report(JsonLiteDiagnostics.UnsupportedAttribute, property.Locations.FirstOrDefault(), "Condition = " + condition.Kind, owner + "." + property.Name);
             return null;
         }
         var text = condition.Type!.GetMembers().OfType<IFieldSymbol>().FirstOrDefault(f => Equals(f.ConstantValue, value))?.Name;
@@ -413,7 +439,7 @@ internal sealed partial class Planner
             case "WhenWritingNull": return IgnoreKind.WhenWritingNull;
             case "WhenWritingDefault": return IgnoreKind.WhenWritingDefault;
             default:
-                Report(JsonLiteDiagnostics.UnsupportedAttribute, property, "Condition = " + text, owner + "." + property.Name);
+                Report(JsonLiteDiagnostics.UnsupportedAttribute, property.Locations.FirstOrDefault(), "Condition = " + text, owner + "." + property.Name);
                 return null;
         }
     }
@@ -438,15 +464,15 @@ internal sealed partial class Planner
         return false;
     }
 
-    private void CheckUnsupportedAttributes(ISymbol symbol, ImmutableArray<AttributeData> attributes, string owner)
+    private void CheckUnsupportedAttributes(Location? location, ImmutableArray<AttributeData> attributes, string owner)
     {
         foreach (var attribute in attributes)
         {
             if (attribute.AttributeClass is null) continue;
             var name = MetadataName(attribute.AttributeClass);
-            if (UnsupportedAttributes.Contains(name)) Report(JsonLiteDiagnostics.UnsupportedAttribute, symbol, name, owner);
+            if (UnsupportedAttributes.Contains(name)) Report(JsonLiteDiagnostics.UnsupportedAttribute, location, name, owner);
             else if (name == JsonConverterAttribute && options.HonorJsonConverterAttribute && !MarksStringEnum(ImmutableArray.Create(attribute)))
-                Report(JsonLiteDiagnostics.UnsupportedAttribute, symbol, "a [JsonConverter] other than the string enum converter", owner);
+                Report(JsonLiteDiagnostics.UnsupportedAttribute, location, "a [JsonConverter] other than the string enum converter", owner);
         }
     }
 
@@ -513,8 +539,6 @@ internal sealed partial class Planner
     internal static ITypeSymbol Strip(ITypeSymbol type) =>
         type.IsReferenceType ? type.WithNullableAnnotation(NullableAnnotation.NotAnnotated) : type;
 
-    internal static string Display(ITypeSymbol type) => Strip(type).ToDisplayString(Format);
-
     internal static string MetadataName(ITypeSymbol type)
     {
         var parts = new Stack<string>();
@@ -525,8 +549,9 @@ internal sealed partial class Planner
             current = t.ContainingType is { } outer ? outer : t.ContainingNamespace;
             if (current is INamedTypeSymbol) parts.Push("+");
         }
-        var ns = current is INamespaceSymbol { IsGlobalNamespace: false } namespaceSymbol ? namespaceSymbol.ToDisplayString() + "." : "";
-        return ns + string.Concat(parts);
+        var names = new List<string>();
+        for (var ns = current as INamespaceSymbol; ns is { IsGlobalNamespace: false }; ns = ns.ContainingNamespace) names.Insert(0, ns.Name);
+        return (names.Count == 0 ? "" : string.Join(".", names) + ".") + string.Concat(parts);
     }
 
     // A member whose JSON name an earlier [JsonIgnore] member already holds takes that member's place in the order, as
@@ -572,9 +597,6 @@ internal sealed partial class Planner
 
     // MetadataName of a missing attribute class is "", which matches no name.
     private static bool Is(AttributeData attribute, string metadataName) => MetadataName(attribute.AttributeClass!) == metadataName;
-
-    private void Report(DiagnosticDescriptor descriptor, ISymbol symbol, params object[] args) =>
-        diagnostics.Add(Diagnostic.Create(descriptor, Source(symbol.Locations.FirstOrDefault()), args));
 
     private void Report(DiagnosticDescriptor descriptor, Location? location, params object[] args) =>
         diagnostics.Add(Diagnostic.Create(descriptor, Source(location), args));
