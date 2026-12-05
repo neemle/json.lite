@@ -42,7 +42,7 @@ internal sealed partial class Planner
     internal const int MaxTypes = 8192;
     internal const int MaxFuel = 2_000_000;
     private const int ShownCharacters = 64;
-    private const int BriefArity = 16;
+    private const int BriefWeight = 16;
 
     private static readonly SymbolDisplayFormat Format = SymbolDisplayFormat.FullyQualifiedFormat
         .WithMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers | SymbolDisplayMiscellaneousOptions.UseSpecialTypes);
@@ -116,24 +116,34 @@ internal sealed partial class Planner
         + $"is the usual cause. Planning stops here and nothing is generated; use a shape that does not expand (names are cut to {ShownCharacters} characters)"));
 
     // A name for the rejected type that is not built from the whole type, which may be exponentially larger than the source
-    // that names it: a generic type is named by its definition, an array by the element's definition and a rank per array,
-    // anything else by its kind.
+    // that names it: a generic type is named by its definition, an array by the element's definition and a rank per array
+    // (no more ranks than are shown), anything else by its kind. A definition is formatted only when it and the types that
+    // contain it are small (BriefWeight); a wide one is named by its own name, since its parameter lists are source text but
+    // not a bound.
     private static string Brief(ITypeSymbol type)
     {
         var ranks = 0;
-        while (type is IArrayTypeSymbol array)
+        while (type is IArrayTypeSymbol array && ranks < ShownCharacters)
         {
             type = array.ElementType;
             ranks++;
         }
-        // The definition of a generic type is named with its type parameters, up to BriefArity of them: a definition of thousands
-        // of parameters is source text too, but it is named by its arity, not formatted.
 #pragma warning disable RS0030 // the second formatting site: the definition of a rejected type, whose size is bounded here
         var name = type is INamedTypeSymbol named
-            ? named.Arity > BriefArity ? $"{named.Name}<{named.Arity} type parameters>" : named.OriginalDefinition.ToDisplayString(Format)
+            ? Small(named) ? named.OriginalDefinition.ToDisplayString(Format) : named.Name + " (a type with a long definition)"
             : type.TypeKind.ToString();
 #pragma warning restore RS0030
         return name + string.Concat(Enumerable.Repeat("[]", ranks));
+    }
+
+    // Whether the definition of the type and of the types that contain it have at most BriefWeight type parameters and
+    // levels between them, counted until the answer is known.
+    private static bool Small(INamedTypeSymbol type)
+    {
+        var weight = 0;
+        for (var current = type.OriginalDefinition; current is not null && weight <= BriefWeight; current = current.ContainingType)
+            weight += current.Arity + 1;
+        return weight <= BriefWeight;
     }
 
     private static string Shown(string text) => new(text.Take(ShownCharacters).ToArray());

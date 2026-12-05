@@ -182,6 +182,17 @@ public sealed partial class GeneratorTests
     }
 
     [Fact]
+    public void A_rejected_array_nested_beyond_the_ranks_that_are_shown_is_named_in_bounded_work()
+    {
+        var compilation = Compile("public sealed class Holder { }");
+        ITypeSymbol root = compilation.GetSpecialType(SpecialType.System_Int32);
+        for (var i = 0; i < 300; i++) root = compilation.CreateArrayTypeSymbol(root);
+        var (plan, allocated, _) = PlanSymbols(compilation, Guard, new[] { root });
+        ExhaustedWithOneDiagnostic(plan, "more than 256 parts");
+        Assert.True(allocated < 100_000, $"the planner allocated {allocated} bytes");
+    }
+
+    [Fact]
     public void An_exhausted_plan_emits_nothing_even_when_a_cycle_was_interrupted()
     {
         // B completes while A is still being built; A's next member then exhausts the plan. B must not survive naming an A
