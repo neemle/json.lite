@@ -42,6 +42,7 @@ public sealed class DifferentialTests
         Write(Samples.WriteOnly(), failures);
         Write(Samples.IgnoredSlot(), failures);
         Write(Samples.Derived(), failures);
+        Write(Samples.OverrideReply(), failures);
         Write(Samples.Inner(), failures);
         Write(Samples.OuterBox(), failures);
         Write(Samples.Collections(), failures);

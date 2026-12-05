@@ -4,6 +4,13 @@
 
 ## Unreleased
 
+- An ignore attribute (`[JsonLiteIgnore]`, `[JsonIgnore]`, or one named by `JsonLiteIgnoreAttributes`) on an override of a
+  virtual property is honoured. The codec used to read only the attributes of the virtual member, so an override marked
+  `Always` was still written and still assigned from input (a value leak when the attribute was meant to keep a value off
+  the wire). A property is now one slot across its base chain and the ignore attribute of the most derived declaration
+  that carries one decides: an `Always` on an override leaves the member out, a `Never` on an override keeps it, and a
+  declaration that carries none defers to its base declaration. See [supported shapes](supported-shapes.md). The name,
+  `required` and other attributes of a slot are still read from its root declaration.
 - The generated reader holds every constructor argument in a local of the parameter's own type and passes the local by name.
   Before, an argument for a parameter bound to an ignored member was an untyped `default!` (or a bare `default`), so with
   overloaded constructors the call was ambiguous (CS0121) or, for `int? p = 5` beside `int p`, bound to another constructor

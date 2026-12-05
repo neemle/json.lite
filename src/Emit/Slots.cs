@@ -6,11 +6,12 @@ using Microsoft.CodeAnalysis;
 
 namespace Neemle.JsonLite.Emit;
 
-// How an ignore attribute reads: None for no attribute, for an explicit Never, and for one json.lite cannot read (which is
-// reported), and the three conditions json.lite implements.
+// What an ignore attribute says: Never (keep the member), or one of the three conditions json.lite implements. None is the
+// effective kind of a slot no declaration of which carries an ignore attribute.
 internal enum IgnoreKind
 {
     None,
+    Never,
     Always,
     WhenWritingNull,
     WhenWritingDefault,
@@ -42,8 +43,13 @@ internal sealed record PropertySlot(
 internal sealed partial class Planner
 {
     // The slots of an object type, in the order their root declarations come when the chain is walked from the most
-    // derived type to the base. THE POLICY: every attribute of a slot, ignore attributes included, is read from its root
-    // declaration; a declaration that overrides it carries none of its own.
+    // derived type to the base. THE POLICY, one for every slot:
+    //   - the ignore attribute of a slot is that of the most derived declaration of it that carries one; a declaration that
+    //     carries none (no ignore attribute, or one whose Condition cannot be read, which is reported) defers to the next
+    //     base declaration, and an explicit Never counts as carrying one. A member that hides a base member starts a slot
+    //     of its own: what it hides is no declaration of it;
+    //   - every other attribute (name, required, string enum, unsupported) is read from the root declaration, as it was
+    //     before overrides were looked at.
     private List<PropertySlot> ResolveSlots(INamedTypeSymbol type, string display)
     {
         var declared = new List<IPropertySymbol>();
@@ -57,10 +63,11 @@ internal sealed partial class Planner
         foreach (var root in declared)
         {
             if (root.IsOverride || !seen.Add(root.Name)) continue;
-            var mostDerived = declared.First(p => SymbolEqualityComparer.Default.Equals(RootOf(p), root));
-            var attributes = root.GetAttributes();
-            var ignore = Ignore(attributes, root, display);
-            slots.Add(new PropertySlot(root.Name, root, mostDerived, attributes, ignore, Include(root, ignore, display)));
+            var declarations = declared.Where(p => SymbolEqualityComparer.Default.Equals(RootOf(p), root)).ToList();
+            // Every declaration is read, so an ignore attribute that cannot be read is reported wherever it is written.
+            var ignore = declarations.Select(d => Ignore(d.GetAttributes(), d, display)).ToList().FirstOrDefault(kind => kind is not null)
+                ?? IgnoreKind.None;
+            slots.Add(new PropertySlot(root.Name, root, declarations[0], root.GetAttributes(), ignore, Include(root, ignore, display)));
         }
         return slots;
     }

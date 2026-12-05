@@ -379,10 +379,12 @@ internal sealed partial class Planner
         return null;
     }
 
-    private IgnoreKind Ignore(ImmutableArray<AttributeData> attributes, IPropertySymbol property, string owner)
+    // The ignore kind a declaration's own attributes give it, or null when it carries none: no ignore attribute, or one
+    // whose Condition cannot be read or is not a condition json.lite knows, which is reported.
+    private IgnoreKind? Ignore(ImmutableArray<AttributeData> attributes, IPropertySymbol property, string owner)
     {
         var attribute = First(attributes, options.IgnoreAttributes);
-        if (attribute is null) return IgnoreKind.None;
+        if (attribute is null) return null;
         // The condition is the named Condition when there is one, else a lone enum constructor argument; an attribute with
         // neither (no argument, or any other constructor argument such as a params array) ignores the member always.
         var named = attribute.NamedArguments.FirstOrDefault(a => a.Key == "Condition");
@@ -397,18 +399,18 @@ internal sealed partial class Planner
         if (!AttributeArguments.TryRead<object>(condition, out var value))
         {
             Report(JsonLiteDiagnostics.UnsupportedAttribute, property, "Condition = " + condition.Kind, owner + "." + property.Name);
-            return IgnoreKind.None;
+            return null;
         }
         var text = condition.Type!.GetMembers().OfType<IFieldSymbol>().FirstOrDefault(f => Equals(f.ConstantValue, value))?.Name;
         switch (text)
         {
             case "Always": return IgnoreKind.Always;
-            case "Never": return IgnoreKind.None;
+            case "Never": return IgnoreKind.Never;
             case "WhenWritingNull": return IgnoreKind.WhenWritingNull;
             case "WhenWritingDefault": return IgnoreKind.WhenWritingDefault;
             default:
                 Report(JsonLiteDiagnostics.UnsupportedAttribute, property, "Condition = " + text, owner + "." + property.Name);
-                return IgnoreKind.None;
+                return null;
         }
     }
 

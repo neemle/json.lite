@@ -12,6 +12,8 @@ using Neemle.JsonLite.Tests.Fixtures;
 [assembly: JsonLiteRoot(typeof(WriteOnly))]
 [assembly: JsonLiteRoot(typeof(IgnoredSlot))]
 [assembly: JsonLiteRoot(typeof(Derived))]
+[assembly: JsonLiteRoot(typeof(OverrideReply))]
+[assembly: JsonLiteRoot(typeof(OverrideCtorReply))]
 [assembly: JsonLiteRoot(typeof(Outer<int>.Inner))]
 [assembly: JsonLiteRoot(typeof(Outer<Box<string>>))]
 [assembly: JsonLiteRoot(typeof(Collections))]
@@ -153,6 +155,34 @@ public sealed class Derived : Base
     public int DerivedValue { get; set; }
 }
 
+public class OverrideBase
+{
+    public virtual string Secret { get; set; } = "";
+}
+
+// The ignore attribute sits on the override; the virtual base member carries none.
+public sealed class OverrideReply : OverrideBase
+{
+    public int Count { get; set; } = 1;
+
+    [JsonIgnore]
+    public override string Secret { get; set; } = "private-token";
+}
+
+public sealed class OverrideCtorReply : OverrideBase
+{
+    public OverrideCtorReply(int count, string secret = "fallback")
+    {
+        Count = count;
+        Secret = secret + "!";
+    }
+
+    public int Count { get; }
+
+    [JsonIgnore]
+    public override string Secret { get; set; }
+}
+
 public sealed class Outer<T>
 {
     public T? Value { get; set; }
@@ -286,6 +316,8 @@ public sealed record DatedTerm(DateOnly EffectiveFrom, DateOnly? EffectiveTo, Ti
 [JsonSerializable(typeof(WriteOnly))]
 [JsonSerializable(typeof(IgnoredSlot))]
 [JsonSerializable(typeof(Derived))]
+[JsonSerializable(typeof(OverrideReply))]
+[JsonSerializable(typeof(OverrideCtorReply))]
 [JsonSerializable(typeof(Outer<int>.Inner))]
 [JsonSerializable(typeof(Outer<Box<string>>))]
 [JsonSerializable(typeof(Collections))]

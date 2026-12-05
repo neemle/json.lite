@@ -129,7 +129,7 @@ public sealed partial class GeneratorTests
         var invalid = 0;
         var reported = 0;
         var compiled = 0;
-        Parallel.ForEach(Grammars().Where(IncludedInThisStage), g =>
+        Parallel.ForEach(Grammars(), g =>
         {
             Interlocked.Increment(ref cases);
             var source = Source(g);
@@ -170,7 +170,6 @@ public sealed partial class GeneratorTests
         Assert.True(compiled > 500 && reported > 20 && invalid > 20, $"cases {cases}, compiled {compiled}, reported {reported}, invalid sources {invalid}");
     }
 
-    // Stage 1 of JSON-2 leaves the policy for an override as it was: its own ignore attribute is not read yet.
     // Loads the generated code and runs it: input with P is read into P only when P is kept and can be set, and the object is
     // written with P only when P is kept and, under a null or default condition, not null.
     private static string? RuntimeProblem(RunResult run, Grammar g, bool excluded)
@@ -202,6 +201,4 @@ public sealed partial class GeneratorTests
             context.Unload();
         }
     }
-
-    private static bool IncludedInThisStage(Grammar g) => !(g.Declaration == Declaration.Override && g.Site != Site.Base && g.Ignoring != Ignoring.None);
 }

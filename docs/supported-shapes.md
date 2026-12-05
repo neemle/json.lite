@@ -43,6 +43,14 @@
 - **Renaming and ignoring.** `[JsonLiteName]` or `[JsonPropertyName]`; `[JsonLiteIgnore]` or `[JsonIgnore]` (always), and
   with the condition `WhenWritingNull`, or `WhenWritingDefault` (left out when the value equals `default(T)`, compared with
   `EqualityComparer<T>.Default`; still read), or `Never`. Other attribute names can be added by build property.
+  **Which declaration's ignore attribute counts.** A property of an object is one slot however many types of its base chain
+  declare it. The ignore attribute of the slot is that of the most derived declaration that carries one, so a
+  `[JsonIgnore]` (or a configured attribute such as `[WireIgnore]`) on an override leaves the member out, written and read, whatever
+  the virtual member it overrides carries, and an explicit `Never` on an override keeps a member its base declaration ignores.
+  A declaration that carries none (no ignore attribute, or one whose `Condition` cannot be read, which is JSONLITE004) defers to the next
+  base declaration. A member that hides a base member (`new`) starts a slot of its own: what it hides carries nothing for it.
+  The name, `required`, string-enum and other attributes of a slot are still those of its root declaration (the virtual member).
+  A codec is planned for one type: a value handed to the codec of its base type is written as that base type's object.
   An attribute named by `JsonLiteIgnoreAttributes` is read for a `Condition` that is one of the four values above (named,
   or as its only constructor argument). A `Condition` of any other kind (an array, a type, an unresolved value, `null`) is reported
   as JSONLITE004 and the member is kept. An attribute with no `Condition` and any other constructor argument (for
