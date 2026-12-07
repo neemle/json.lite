@@ -103,11 +103,20 @@ internal sealed partial class Planner
         return ImmutableArray<AttributeData>.Empty;
     }
 
-    // Each attribute json.lite does not support is a kind of its own: the one of the most derived declaration that carries it, in
-    // the order the declarations and attributes come.
-    private static ImmutableArray<AttributeData> Unsupported(List<IPropertySymbol> declarations) =>
-        declarations.SelectMany(d => d.GetAttributes()).Where(a => UnsupportedAttributes.Contains(MetadataName(a.AttributeClass!)))
-            .GroupBy(a => MetadataName(a.AttributeClass!), StringComparer.Ordinal).Select(g => g.First()).ToImmutableArray();
+    // Each attribute json.lite does not support is a kind of its own: every instance of it on the most derived declaration that
+    // carries it, in the order the declarations and attributes come.
+    private static ImmutableArray<AttributeData> Unsupported(List<IPropertySymbol> declarations)
+    {
+        var taken = new HashSet<string>(StringComparer.Ordinal);
+        var found = ImmutableArray.CreateBuilder<AttributeData>();
+        foreach (var declaration in declarations)
+        {
+            var own = declaration.GetAttributes().Where(a => UnsupportedAttributes.Contains(MetadataName(a.AttributeClass!))).ToList();
+            found.AddRange(own.Where(a => !taken.Contains(MetadataName(a.AttributeClass!))));
+            taken.UnionWith(own.Select(a => MetadataName(a.AttributeClass!)));
+        }
+        return found.ToImmutable();
+    }
 
     // The generated code reads and writes a member by its name on a value of the type, so a member of that name in a more
     // derived type than the slot's declaration (a field, a method, a nested type, a non-public property) that the generated

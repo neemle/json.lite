@@ -228,7 +228,7 @@ public sealed partial class GeneratorTests
             var wire = OnTheWire(run, "App.Leaf", "{}");
             var expected = $"{{\"{axis.ExpectedName}\":{(axis.ExpectedText ? "\"A\"" : "0")}}}";
             if (wire.Json != expected) failures.Add($"{axis}: wrote {wire.Json}, expected {expected}\n{axis.Source()}");
-            if ((wire.ReadFailure is not null) != axis.ExpectedRequired) failures.Add($"{axis}: reading {{}} failed with {wire.ReadFailure ?? "nothing"}, required should be {axis.ExpectedRequired}");
+            if (wire.ReadFailure != (axis.ExpectedRequired ? "JsonLiteException" : null)) failures.Add($"{axis}: reading {{}} failed with {wire.ReadFailure ?? "nothing"}, required should be {axis.ExpectedRequired}");
         });
         Assert.True(failures.IsEmpty, string.Join("\n----\n", failures.Take(5)) + $"\n{failures.Count} failures in {cases} cases");
         Assert.True(cases == AttributeAxes().Count() && cases == 356 && reported == 44, $"cases {cases}, reported {reported}");

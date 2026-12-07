@@ -60,7 +60,8 @@
   the next base declaration. So an override with `[JsonLiteName("b")]` over a virtual member named `"a"` is written as `"b"`, and a
   `[JsonLiteRequired]` or `[JsonLiteStringEnum]` on any declaration of the chain applies to the member (a marker only ever says yes,
   so the first one met decides). `[JsonConverter]` is decided by its value: the string enum converter marks a string enum, any other
-  converter is JSONLITE004, and the most derived `[JsonConverter]` of the chain is the one that counts. Declaration comes before
+  converter is JSONLITE004, and the most derived `[JsonConverter]` of the chain is the one that counts (all of this while
+  `HonorJsonConverterAttribute` is on, its default; off, a `[JsonConverter]` is read as nothing). Declaration comes before
   attribute: an override's `[JsonPropertyName]` beats a virtual member's `[JsonLiteName]`; the order of the option list breaks a tie
   only between attributes of the one declaration that wins. The kinds are independent of each other, and a member that hides the chain
   (`new`) takes nothing from it. The C# `required` modifier is the compiler's and is unchanged. A JSONLITE004 for an attribute written

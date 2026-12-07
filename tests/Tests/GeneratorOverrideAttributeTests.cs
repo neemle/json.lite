@@ -215,6 +215,28 @@ public sealed partial class GeneratorTests
         Assert.Contains(names, m => m.Contains("JsonPropertyOrderAttribute", StringComparison.Ordinal));
     }
 
+    // FULL-pass finding F1: every instance of an unsupported attribute the winning declaration carries is reported, as before.
+    [Fact]
+    public void Every_instance_of_an_unsupported_attribute_on_the_winning_declaration_is_reported()
+    {
+        var run = Run("""
+            [assembly: Neemle.JsonLite.JsonLiteRoot(typeof(App.Leaf))]
+            namespace System.Text.Json.Serialization
+            {
+                [System.AttributeUsage(System.AttributeTargets.Property, AllowMultiple = true)]
+                public sealed class JsonPropertyOrderAttribute : System.Attribute { public JsonPropertyOrderAttribute(int order) { } }
+            }
+            namespace App
+            {
+                public class Top { [System.Text.Json.Serialization.JsonPropertyOrder(1)] public virtual int P { get; set; } }
+                public class Mid : Top { [System.Text.Json.Serialization.JsonPropertyOrder(2)] [System.Text.Json.Serialization.JsonPropertyOrder(3)] public override int P { get; set; } }
+                public sealed class Leaf : Mid { public override int P { get; set; } }
+            }
+            """);
+        Assert.Null(run.Exception);
+        Assert.True(run.Diagnostics.Count(d => d.Id == "JSONLITE004") == 2, string.Join("\n", run.Diagnostics) + "\n" + string.Join("\n", run.Output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)));
+    }
+
     // A member that hides the chain (new) starts a slot of its own and takes nothing from what it hides.
     [Theory]
     [InlineData("", "p", false, false)]
