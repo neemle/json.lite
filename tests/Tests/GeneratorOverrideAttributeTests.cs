@@ -215,9 +215,10 @@ public sealed partial class GeneratorTests
         Assert.Contains(names, m => m.Contains("JsonPropertyOrderAttribute", StringComparison.Ordinal));
     }
 
-    // FULL-pass finding F1: every instance of an unsupported attribute the winning declaration carries is reported, as before.
+    // FULL-pass finding F1 (refuted, kept as a guard): an unsupported attribute repeated on the winning declaration is one report,
+    // as it was when the root carried it twice (the planner folds identical reports).
     [Fact]
-    public void Every_instance_of_an_unsupported_attribute_on_the_winning_declaration_is_reported()
+    public void An_unsupported_attribute_repeated_on_the_winning_declaration_is_reported_once()
     {
         var run = Run("""
             [assembly: Neemle.JsonLite.JsonLiteRoot(typeof(App.Leaf))]
@@ -234,7 +235,7 @@ public sealed partial class GeneratorTests
             }
             """);
         Assert.Null(run.Exception);
-        Assert.True(run.Diagnostics.Count(d => d.Id == "JSONLITE004") == 2, string.Join("\n", run.Diagnostics) + "\n" + string.Join("\n", run.Output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)));
+        Assert.True(run.Diagnostics.Count(d => d.Id == "JSONLITE004") == 1, string.Join("\n", run.Diagnostics) + "\n" + string.Join("\n", run.Output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)));
     }
 
     // A member that hides the chain (new) starts a slot of its own and takes nothing from what it hides.
