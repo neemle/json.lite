@@ -57,16 +57,11 @@ internal sealed partial class Planner
         var display = sized.Display;
         var declared = new List<IPropertySymbol>();
         var chain = new List<INamedTypeSymbol>();
-        // Keyed by the definition of a type or property, never by the constructed symbol: the hash of a constructed type walks
-        // its type arguments without sharing, so on a chain of bases whose arguments double at each level it would cost work
-        // that grows with the size of the type (the chain below, D0<T> : D1<Pair<T, T>>, is in the tests), where the work here
-        // must follow the length of the chain. A chain holds one type of each definition (a definition that is its own base,
-        // directly or through others, is an error), so the definition tells the declarations and the levels apart.
         var levels = new Dictionary<INamedTypeSymbol, int>(SymbolEqualityComparer.Default);
         for (var current = type; current is not null && current.SpecialType != SpecialType.System_Object
              && current.SpecialType != SpecialType.System_ValueType; current = current.BaseType)
         {
-            levels.Add(current.OriginalDefinition, chain.Count);
+            levels.Add(current, chain.Count);
             chain.Add(current);
             foreach (var property in current.GetMembers().OfType<IPropertySymbol>())
                 if (!property.IsStatic && !property.IsIndexer && property.DeclaredAccessibility == Accessibility.Public)
@@ -77,7 +72,7 @@ internal sealed partial class Planner
         var byRoot = new Dictionary<IPropertySymbol, List<IPropertySymbol>>(SymbolEqualityComparer.Default);
         foreach (var property in declared)
         {
-            var key = RootOf(property).OriginalDefinition;
+            var key = RootOf(property);
             if (!byRoot.TryGetValue(key, out var group)) byRoot.Add(key, group = new List<IPropertySymbol>());
             group.Add(property);
         }
@@ -88,13 +83,13 @@ internal sealed partial class Planner
             if (!root.IsOverride && !declaringLevels.ContainsKey(root.Name))
             {
                 roots.Add(root);
-                declaringLevels.Add(root.Name, levels[byRoot[root.OriginalDefinition][0].ContainingType!.OriginalDefinition]);
+                declaringLevels.Add(root.Name, levels[byRoot[root][0].ContainingType!]);
             }
         var hiding = HidingNames(chain, declaringLevels);
         var slots = new List<PropertySlot>();
         foreach (var root in roots)
         {
-            var declarations = byRoot[root.OriginalDefinition];
+            var declarations = byRoot[root];
             // Every declaration is read, so an ignore attribute that cannot be read is reported wherever it is written.
             var ignore = declarations.Select(d => Ignore(d.GetAttributes(), d, display)).ToList().FirstOrDefault(kind => kind is not null)
                 ?? IgnoreKind.None;
