@@ -59,7 +59,9 @@ over the properties of a type reads an index built once: the declarations of a r
 constructor parameters that a slot can bind to and the names the object initializer already sets. So a class of 20,000
 properties is planned in time linear in them (`A_class_of_thousands_of_properties_is_planned_in_time_linear_in_their_number`
 holds the output and a time bound), where it took seconds and, with a constructor of that many parameters, 9 GB of
-allocation. The constructed base types
+allocation. What remains superlinear is the walk of the override chain of each declaration (`RootOf`), the depth of that
+chain: one property overridden at each of 8,000 levels takes about 13 s on main and on this planner alike (Roslyn's own
+binding of an override searches the bases too), so that is bounded by source text and not by this planner. The constructed base types
 on the chain are not admitted: their declared members are read, but the planner walks and formats no type argument of a base
 (a member type is admitted before anything reads it). A base chain whose type arguments double at each level
 (`D0<T> : D1<Pair<T, T>>`) was measured at 400 levels: about 80 ms and 2 MB, and 800 levels about 270 ms and 8 MB, so the

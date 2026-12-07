@@ -109,7 +109,8 @@ internal sealed partial class Planner
     // code can reach would be bound instead of the property. The property is then out of reach and is not serialized.
     // This is the set of names that have such a member: the chain is walked once for all names (level 0 is the type itself,
     // then its base, and so on), and a member is looked at only in a type above the one that declares its name's slot, as
-    // when one slot was checked at a time (a type with a huge constructed base is never asked about its own members).
+    // when one slot was checked at a time (a type with a huge constructed base is never asked about its own members). A name
+    // with several such members is checked at each of them, where one slot stopped at the first.
     private HashSet<string> HidingNames(List<INamedTypeSymbol> chain, Dictionary<string, int> declaringLevels)
     {
         var hiding = new HashSet<string>(StringComparer.Ordinal);
