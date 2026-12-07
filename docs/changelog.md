@@ -9,9 +9,13 @@
   and its overrides) that carries one of the kind, each kind on its own, and not from the virtual member alone. This changes
   the wire of a type whose override carries a different attribute than the virtual member: `[JsonLiteName("b")]` on an override
   over a virtual member named `"a"` is now written as `"b"` (it was `"a"`), a `[JsonLiteRequired]`, `[JsonRequired]` or string-enum
-  marker on an override now applies to the member, and an override's `[JsonConverter]` replaces the virtual member's (the string
+  marker on any declaration of the chain (the virtual member, a middle override or the leaf) applies to the member, and an override's `[JsonConverter]` replaces the virtual member's (the string
   enum converter on an override over a custom converter is no longer reported, a custom one over a string enum converter is). An
-  ignored override keeps its own JSON name and its place in the order. A member that hides a base member (`new`) still starts a
+  ignored override keeps its own JSON name and its place in the order. A JSON name now comes from the most derived declaration
+  that carries a name, so an override renamed to the JSON name of another member of the type is reported as JSONLITE006 (it
+  was not, while the virtual member's name differed), and an override renamed away from the name another member has,
+  where the virtual member's name collided, is no longer reported. A covariant override reads its attributes by the same rule (its
+  name and required marker now apply); the type is still the virtual member's. A member that hides a base member (`new`) still starts a
   slot of its own and inherits nothing. See [supported shapes](supported-shapes.md).
 
 ## 0.1.1

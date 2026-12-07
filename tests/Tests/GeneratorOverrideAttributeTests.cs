@@ -238,6 +238,68 @@ public sealed partial class GeneratorTests
         Assert.True(run.Diagnostics.Count(d => d.Id == "JSONLITE004") == 1, string.Join("\n", run.Diagnostics) + "\n" + string.Join("\n", run.Output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)));
     }
 
+    // QA finding F1 of round 2: the reports of one declaration come in the order its attributes are written, as they did when
+    // only the root was read; across a chain the most derived declaration's come first. This is the order of the reports of the
+    // unsupported and converter checks only (an unreadable ignore condition is reported earlier, while the slot is resolved, as before).
+    private const string Order = "[System.Text.Json.Serialization.JsonPropertyOrder(1)]";
+
+    private static string[] Reports(RunResult run) =>
+        run.Diagnostics.Where(d => d.Id == "JSONLITE004").Select(d => d.GetMessage().Contains("JsonConverter", StringComparison.Ordinal) ? "converter" : "order").ToArray();
+
+    [Theory]
+    [InlineData(CustomConverter + Order, "converter,order")]
+    [InlineData(Order + CustomConverter, "order,converter")]
+    public void The_reports_of_one_declaration_keep_the_order_its_attributes_are_written_in(string attributes, string expected)
+    {
+        var run = Run("[assembly: Neemle.JsonLite.JsonLiteRoot(typeof(App.Leaf))]\nnamespace App;\n"
+            + $"public sealed class Leaf {{ {attributes} public E P {{ get; set; }} }}\n" + Kinds);
+        Assert.Null(run.Exception);
+        Assert.Equal(expected, string.Join(",", Reports(run)));
+    }
+
+    [Theory]
+    // The most derived declaration's reports come first, then those of the next base declaration that adds a kind.
+    [InlineData("", "", CustomConverter + Order, "converter,order")]
+    [InlineData(Order, "", CustomConverter, "converter,order")]
+    [InlineData(CustomConverter, "", Order, "order,converter")]
+    [InlineData(CustomConverter + Order, "", "", "converter,order")]
+    [InlineData(Order + CustomConverter, "", "", "order,converter")]
+    [InlineData(Order, CustomConverter, "", "converter,order")]
+    public void The_reports_of_a_chain_come_most_derived_declaration_first(string top, string mid, string leaf, string expected)
+    {
+        var run = Chain(top, mid, leaf, "E");
+        Assert.Null(run.Exception);
+        Assert.Equal(expected, string.Join(",", Reports(run)));
+    }
+
+    // QA finding F3 of round 2: an empty name is a name, on the root as on an override (main writes "" for a root declaration).
+    [Theory]
+    [InlineData("[Neemle.JsonLite.JsonLiteName(\"\")]", "", "", "")]
+    [InlineData("", "", "[Neemle.JsonLite.JsonLiteName(\"\")]", "")]
+    [InlineData("[Neemle.JsonLite.JsonLiteName(\"a\")]", "", "[Neemle.JsonLite.JsonLiteName(\"\")]", "")]
+    [InlineData("[Neemle.JsonLite.JsonLiteName(\"\")]", "", "[Neemle.JsonLite.JsonLiteName(\"c\")]", "c")]
+    public void An_empty_name_attribute_is_a_name_on_whatever_declaration_carries_it(string top, string mid, string leaf, string expected)
+    {
+        var run = Chain(top, mid, leaf);
+        Assert.Empty(run.Diagnostics);
+        NoErrors(run);
+        CodeText.Contains($"WritePropertyName(\"{expected}\")", run.Text);
+    }
+
+    [Fact]
+    public void A_covariant_override_reads_its_attributes_by_the_same_rule_and_the_type_stays_the_root_declarations()
+    {
+        var run = Run("[assembly: Neemle.JsonLite.JsonLiteRoot(typeof(App.Kennel))]\nnamespace App;\n"
+            + "public class Animal { public int Legs { get; set; } }\npublic sealed class Dog : Animal { public int Tail { get; set; } }\n"
+            + "public class Home { [Neemle.JsonLite.JsonLiteName(\"a\")] public virtual Animal Pet { get; } = new(); }\n"
+            + "public sealed class Kennel : Home { [Neemle.JsonLite.JsonLiteName(\"b\")] public override Dog Pet { get; } = new(); }\n");
+        Assert.Empty(run.Diagnostics);
+        NoErrors(run);
+        CodeText.Contains("WritePropertyName(\"b\")", run.Text);
+        CodeText.DoesNotContain("WritePropertyName(\"a\")", run.Text);
+        CodeText.DoesNotContain("WritePropertyName(\"tail\")", run.Text);
+    }
+
     // A member that hides the chain (new) starts a slot of its own and takes nothing from what it hides.
     [Theory]
     [InlineData("", "p", false, false)]
@@ -282,6 +344,15 @@ public sealed partial class GeneratorTests
         Assert.Empty(run.Diagnostics);
         NoErrors(run);
         Assert.Equal("{\"a\":0,\"q\":0,\"z\":0}", OnTheWire(run, "App.Leaf", "{}").Json);
+    }
+
+    [Fact]
+    public void An_override_renamed_away_from_the_name_another_member_has_is_no_longer_a_duplicate_name()
+    {
+        var run = Run("[assembly: Neemle.JsonLite.JsonLiteRoot(typeof(App.Leaf))]\nnamespace App;\n"
+            + "public class Top { [Neemle.JsonLite.JsonLiteName(\"z\")] public virtual int P { get; set; } public int Z { get; set; } }\n"
+            + "public sealed class Leaf : Top { [Neemle.JsonLite.JsonLiteName(\"other\")] public override int P { get; set; } }\n");
+        Assert.Empty(run.Diagnostics);
     }
 
     [Fact]

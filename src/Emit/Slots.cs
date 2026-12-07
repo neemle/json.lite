@@ -88,7 +88,7 @@ internal sealed partial class Planner
                 Winning(declarations, a => options.NameAttributes.Any(n => Is(a, n)) && AttributeArguments.FirstString(a) is not null),
                 Winning(declarations, a => Is(a, JsonLiteRequired) || Is(a, JsonRequiredAttribute)),
                 Winning(declarations, a => options.StringEnumAttributes.Any(n => Is(a, n))).AddRange(converters),
-                Unsupported(declarations).AddRange(converters), ignore, inclusion));
+                Reported(declarations), ignore, inclusion));
         }
         return slots;
     }
@@ -104,11 +104,24 @@ internal sealed partial class Planner
         return ImmutableArray<AttributeData>.Empty;
     }
 
-    // Each attribute json.lite does not support is a kind of its own: the one of the most derived declaration that carries it, in
-    // the order the declarations and attributes come (a repeated instance is the same report, which the planner folds).
-    private static ImmutableArray<AttributeData> Unsupported(List<IPropertySymbol> declarations) =>
-        declarations.SelectMany(d => d.GetAttributes()).Where(a => UnsupportedAttributes.Contains(MetadataName(a.AttributeClass!)))
-            .GroupBy(a => MetadataName(a.AttributeClass!), StringComparer.Ordinal).Select(g => g.First()).ToImmutableArray();
+    // What the planner checks and reports: each attribute json.lite does not support, and [JsonConverter], is a kind of its own, and
+    // every instance of it comes from the most derived declaration that carries it. One pass, most derived declaration first, and a
+    // declaration's attributes in the order they are written, so a type with no override reports in the order it always did (a
+    // repeated instance is the same report, which the planner folds). A kind is taken from a declaration only once every attribute
+    // of that declaration has been looked at, so all instances on the one winning declaration are kept.
+    private static ImmutableArray<AttributeData> Reported(List<IPropertySymbol> declarations)
+    {
+        var taken = new HashSet<string>(StringComparer.Ordinal);
+        var found = ImmutableArray.CreateBuilder<AttributeData>();
+        foreach (var declaration in declarations)
+        {
+            var own = declaration.GetAttributes().Select(a => (Attribute: a, Name: MetadataName(a.AttributeClass!)))
+                .Where(a => a.Name == JsonConverterAttribute || UnsupportedAttributes.Contains(a.Name)).ToList();
+            found.AddRange(own.Where(a => !taken.Contains(a.Name)).Select(a => a.Attribute));
+            taken.UnionWith(own.Select(a => a.Name));
+        }
+        return found.ToImmutable();
+    }
 
     // The generated code reads and writes a member by its name on a value of the type, so a member of that name in a more
     // derived type than the slot's declaration (a field, a method, a nested type, a non-public property) that the generated
