@@ -30,6 +30,15 @@ public sealed partial class GeneratorTests
         Assert.Equal(new[] { "R" }, names);
     }
 
+    [Fact]
+    public void A_private_member_of_the_same_name_does_not_hide_a_base_property()
+    {
+        // Provenance: proposed by the FULL pass (round 2) of this item. The generated code cannot reach a private member, so it binds the property.
+        var names = SerializedNames("public class Base { public int P { get; set; } }\n"
+            + "public sealed class Leaf : Base { private new int P; }", "Leaf");
+        Assert.Equal(new[] { "P" }, names);
+    }
+
     // The generated codecs of a source, loaded and used: the diagnostics and the compile errors of the generated code are asserted
     // to be none, so a wrong binding or a missing required member shows as a failure here and not as a compile error elsewhere.
     private static void WithGeneratedCodec(string source, Action<Assembly> use)
