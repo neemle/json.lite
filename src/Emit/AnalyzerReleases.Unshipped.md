@@ -13,3 +13,4 @@ JSONLITE005 | JsonLite | Error | Flags enum written as a string
 JSONLITE006 | JsonLite | Error | Two members share a JSON name
 JSONLITE007 | JsonLite | Error | Root not usable
 JSONLITE008 | JsonLite | Error | Build property value not recognised
+JSONLITE009 | JsonLite | Error | Required member cannot be assigned

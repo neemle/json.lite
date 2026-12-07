@@ -248,12 +248,27 @@ internal sealed partial class Planner
         foreach (var duplicate in duplicates)
             Report(JsonLiteDiagnostics.DuplicateName, type.Locations.FirstOrDefault(), display, duplicate.Key);
         if (!Constructor(sized, members, slots, out var chosen, out var arguments)) return null;
+        RefuseUnassignableRequired(type, display, members);
         return Shape(id, sized, ShapeKind.Object) with
         {
             Members = new Seq<MemberShape>(members),
             Creation = new CreationShape(new Seq<ArgumentShape>(arguments), new Seq<InitShape>(Initializers(type, chosen, members))),
             DisallowUnmapped = DisallowsUnmapped(type),
         };
+    }
+
+    // A required member is refused when it is missing, which needs a "seen" flag the reader sets when it assigns the member.
+    // A member with no setter or init accessor that json.lite can reach, and that no constructor parameter binds (the chosen
+    // constructor is known by now, so Assign is final), is never assigned: nothing could satisfy the marker. It is reported,
+    // and the flag is cleared so that the reader written after the error still compiles.
+    private void RefuseUnassignableRequired(INamedTypeSymbol type, string display, List<MemberShape> members)
+    {
+        for (var i = 0; i < members.Count; i++)
+        {
+            if (!members[i].Required || members[i].Assign != Assign.None) continue;
+            Report(JsonLiteDiagnostics.RequiredUnassignable, type.Locations.FirstOrDefault(), display, members[i].ClrName);
+            members[i] = members[i] with { Required = false };
+        }
     }
 
     private bool Constructor(Sized sized, List<MemberShape> members, List<PropertySlot> slots,

@@ -4,6 +4,13 @@
 
 ## Unreleased
 
+- A required marker on a member that nothing can assign is now JSONLITE009, instead of a generated reader that does not
+  compile. A property with no setter or `init` accessor that is public and no binding constructor parameter, carrying
+  `[JsonLiteRequired]` or `[JsonRequired]` (or the C# `required` modifier with a setter that is not public), made the reader
+  test a "seen" flag that was never declared (CS0103, `s0` does not exist). The generator now reports the member as an error
+  naming the type and the member, once per member, and still writes a reader that compiles, so no second error follows.
+  A get-only property without a marker is unchanged (written, not read); a marked member that is also ignored is not a member
+  and stays silent; a get-only member that a constructor parameter binds may be required, as before.
 - The optional constructor parameter of type `float` or `double` (or nullable) whose default is `NaN`, `PositiveInfinity` or
   `NegativeInfinity` no longer produces a reader that does not compile. The default was written as its round-trip text with a
   suffix, so `double.NaN` became `NaND` and the infinities `InfinityD` (CS0103, whether the parameter is bound to a serialized

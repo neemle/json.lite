@@ -12,7 +12,7 @@ New to the library? Start with the [quickstart](quickstart.md).
 ## Reference
 
 - [Build properties](build-properties.md): roots by attribute, naming, enum style, extra attributes.
-- [Diagnostics](diagnostics.md): `JSONLITE001` to `JSONLITE008`, what each means and how to fix it.
+- [Diagnostics](diagnostics.md): `JSONLITE001` to `JSONLITE009`, what each means and how to fix it.
 - [Emitter API](emitter-api.md): embedding the emitter in your own source generator, and its versioned contract.
 - [Changelog](changelog.md)
 - [Demo application](demo.md)

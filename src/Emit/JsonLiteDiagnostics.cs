@@ -47,7 +47,12 @@ public static class JsonLiteDiagnostics
         "The build property {0} has the value '{1}', which json.lite does not recognise; expected {2}",
         Category, DiagnosticSeverity.Error, true);
 
+    public static readonly DiagnosticDescriptor RequiredUnassignable = new(
+        "JSONLITE009", "Required member cannot be assigned",
+        "'{0}.{1}' is required but json.lite cannot assign it: it has no public setter or init accessor and no constructor parameter binds it",
+        Category, DiagnosticSeverity.Error, true);
+
     public static ImmutableArray<DiagnosticDescriptor> All { get; } = ImmutableArray.Create(
         UnsupportedType, Inaccessible, NoConstructor, UnsupportedAttribute, FlagsStringEnum, DuplicateName, InvalidRoot,
-        InvalidBuildProperty);
+        InvalidBuildProperty, RequiredUnassignable);
 }

@@ -100,7 +100,7 @@ public sealed record JsonLiteAdapter(string WriteMethod, string ReadMethod);
 public static class JsonLiteDiagnostics
 {
     public static ImmutableArray<DiagnosticDescriptor> All { get; }
-    // JSONLITE001 .. JSONLITE008, see diagnostics.md
+    // JSONLITE001 .. JSONLITE009, see diagnostics.md
 }
 ```
 
