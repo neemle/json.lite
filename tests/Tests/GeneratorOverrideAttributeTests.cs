@@ -353,6 +353,8 @@ public sealed partial class GeneratorTests
             + "public class Top { [Neemle.JsonLite.JsonLiteName(\"z\")] public virtual int P { get; set; } public int Z { get; set; } }\n"
             + "public sealed class Leaf : Top { [Neemle.JsonLite.JsonLiteName(\"other\")] public override int P { get; set; } }\n");
         Assert.Empty(run.Diagnostics);
+        NoErrors(run);
+        Assert.Equal("{\"other\":0,\"z\":0}", OnTheWire(run, "App.Leaf", "{}").Json);
     }
 
     [Fact]

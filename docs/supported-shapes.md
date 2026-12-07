@@ -67,7 +67,7 @@
   only between attributes of the one declaration that wins. The kinds are independent of each other, and a member that hides the chain
   (`new`) takes nothing from it. The C# `required` modifier is the compiler's and is unchanged. A JSONLITE004 for an attribute written
   on an override is located at the declaration the slot is rooted at (the virtual member), not at the attribute.
-  The JSON name of a slot is the one that rule gives, so a name on an override can make it collide with another member (JSONLITE006), and
+  The JSON name of a slot is the one that rule gives, so a name on an override can make it collide with another written member (JSONLITE006), and
   an override renamed away from a name another member has no longer collides. A covariant override (`override Dog Pet` over `virtual Animal Pet`)
   reads its attributes by the same rule, while the codec still uses the virtual member's type for the member. This is json.lite's rule;
   it is not a statement about how System.Text.Json reads the attributes of an inherited member.

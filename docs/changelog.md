@@ -12,7 +12,7 @@
   marker on any declaration of the chain (the virtual member, a middle override or the leaf) applies to the member, and an override's `[JsonConverter]` replaces the virtual member's (the string
   enum converter on an override over a custom converter is no longer reported, a custom one over a string enum converter is). An
   ignored override keeps its own JSON name and its place in the order. A JSON name now comes from the most derived declaration
-  that carries a name, so an override renamed to the JSON name of another member of the type is reported as JSONLITE006 (it
+  that carries a name, so an override renamed to the JSON name of another member of the type that is written is reported as JSONLITE006 (it
   was not, while the virtual member's name differed), and an override renamed away from the name another member has,
   where the virtual member's name collided, is no longer reported. A covariant override reads its attributes by the same rule (its
   name and required marker now apply); the type is still the virtual member's. A member that hides a base member (`new`) still starts a
