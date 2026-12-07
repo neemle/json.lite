@@ -379,8 +379,8 @@ internal sealed partial class Planner
             string s => SymbolDisplay.FormatLiteral(s, true),
             char c => SymbolDisplay.FormatLiteral(c, true),
             bool b => b ? "true" : "false",
-            float f => f.ToString("R", CultureInfo.InvariantCulture) + "F",
-            double d => d.ToString("R", CultureInfo.InvariantCulture) + "D",
+            float f => float.IsFinite(f) ? f.ToString("R", CultureInfo.InvariantCulture) + "F" : NonFinite(f, "float"),
+            double d => double.IsFinite(d) ? d.ToString("R", CultureInfo.InvariantCulture) + "D" : NonFinite(d, "double"),
             decimal m => m.ToString(CultureInfo.InvariantCulture) + "M",
             _ => ((IFormattable)value).ToString(null, CultureInfo.InvariantCulture),
         };
@@ -389,6 +389,12 @@ internal sealed partial class Planner
             ? Admit(n2.TypeArguments[0], parameter.Locations.FirstOrDefault(), parameter.Name) : parameterType;
         return "(" + target.Display + ")(" + literal + ")";
     }
+
+    // NaN and the infinities have no literal: they are constants of the type, written with its keyword so that no type or
+    // namespace of the user can capture the name. A finite value keeps its round-trip text and suffix; negative zero is
+    // "-0", the constant -0.0, which keeps its sign.
+    private static string NonFinite(double value, string keyword) =>
+        keyword + (double.IsNaN(value) ? ".NaN" : value > 0 ? ".PositiveInfinity" : ".NegativeInfinity");
 
     private TypeShape? EnumShape(Sized sized, string id, bool asString, Location? site)
     {

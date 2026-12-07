@@ -11,6 +11,12 @@
   and 20,000 overrides 48 seconds. Each is now an index built once (the declarations of a root, the member that hides a name,
   the slots a parameter can bind to, the names already initialized); the same class plans in about a second. The generated
   code, the order of the members and every diagnostic are unchanged.
+- The optional constructor parameter of type `float` or `double` (or nullable) whose default is `NaN`, `PositiveInfinity` or
+  `NegativeInfinity` no longer produces a reader that does not compile. The default was written as its round-trip text with a
+  suffix, so `double.NaN` became `NaND` and the infinities `InfinityD` (CS0103, whether the parameter is bound to a serialized
+  or to an ignored member). They are now written as `float.NaN`, `float.PositiveInfinity`, `float.NegativeInfinity` and the
+  `double` equivalents; a finite default is unchanged, and `-0.0` keeps its sign (`-0D`, `-0F`). The shape grammar test
+  gains a defaults axis (type, value, how the member is bound, accessor).
 
 ## 0.1.1
 
