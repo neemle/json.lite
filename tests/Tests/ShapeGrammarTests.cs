@@ -210,7 +210,7 @@ public sealed partial class GeneratorTests
     {
         var failures = new ConcurrentBag<string>();
         var cases = (from type in new[] { "float", "double", "float?", "double?" }
-                     from kind in new[] { "NaN", "PositiveInfinity", "NegativeInfinity", "NegativeZero", "One", "MaxValue", "Epsilon" }
+                     from kind in new[] { "NaN", "PositiveInfinity", "NegativeInfinity", "NegativeZero", "One", "NegativeOne", "MaxValue", "MinValue", "Epsilon" }
                      from binding in Enum.GetValues<Binding>()
                      from reach in Enum.GetValues<Reach>()
                      select (type, kind, binding, reach)).ToList();
@@ -221,7 +221,7 @@ public sealed partial class GeneratorTests
             if (DefaultProblem(c.type, c.kind, c.binding, c.reach) is { } problem) failures.Add(problem);
         });
         Assert.True(failures.IsEmpty, string.Join("\n----\n", failures.Take(5)) + $"\n{failures.Count} failures in {cases.Count} cases");
-        Assert.Equal(4 * 7 * 3 * 3, cases.Count);
+        Assert.Equal(4 * 9 * 3 * 3, cases.Count);
         Assert.Equal(cases.Count, exercised);
     }
 }

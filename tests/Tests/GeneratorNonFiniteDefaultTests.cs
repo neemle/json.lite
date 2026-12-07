@@ -7,9 +7,10 @@ using Xunit;
 namespace Neemle.JsonLite.Tests;
 
 // The default of an optional float or double constructor parameter (JSON-6) is written into the generated reader as a C#
-// literal. NaN and the infinities have no literal (they are float.NaN and so on), and -0.0 must keep its sign. Each case is
-// run through the generator, compiled, loaded, and the constructor is made to receive its default (the member is absent from
-// the input, or ignored): the bits it received are compared with the bits the source declared.
+// literal. NaN and the infinities have no literal (they are float.NaN and so on), and -0.0 and a negative finite value must
+// keep their sign. Each case is run through the generator, compiled, loaded, and the constructor is made to receive its
+// default (the member is absent from the input, or ignored): the bits it received are compared with the bits the source
+// declared.
 public sealed partial class GeneratorTests
 {
     private enum Binding { Serialized, Always, WhenWritingDefault }
@@ -18,7 +19,7 @@ public sealed partial class GeneratorTests
 
     public static IEnumerable<object[]> NonFiniteDefaults() =>
         from type in new[] { "float", "double", "float?", "double?" }
-        from kind in new[] { "NaN", "PositiveInfinity", "NegativeInfinity", "NegativeZero" }
+        from kind in new[] { "NaN", "PositiveInfinity", "NegativeInfinity", "NegativeZero", "NegativeOne", "MinValue" }
         from ignored in new[] { false, true }
         select new object[] { type, kind, ignored };
 
@@ -48,6 +49,7 @@ public sealed partial class GeneratorTests
         {
             "NegativeZero" => keyword == "float" ? "-0.0f" : "-0.0",
             "One" => keyword == "float" ? "1.5f" : "1.5",
+            "NegativeOne" => keyword == "float" ? "-1.5f" : "-1.5",
             _ => keyword + "." + kind,
         };
     }
@@ -62,7 +64,9 @@ public sealed partial class GeneratorTests
             "NegativeInfinity" => double.NegativeInfinity,
             "NegativeZero" => -0.0,
             "One" => 1.5,
+            "NegativeOne" => -1.5,
             "MaxValue" => single ? float.MaxValue : double.MaxValue,
+            "MinValue" => single ? float.MinValue : double.MinValue,
             _ => single ? float.Epsilon : double.Epsilon,
         };
     }
