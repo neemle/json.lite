@@ -25,7 +25,7 @@
 - **Constructor.** `[JsonLiteConstructor]` or `[JsonConstructor]` if present; otherwise a public parameterless constructor; otherwise the only
   public constructor (a record's copy constructor does not count). Each parameter binds to the property of the same name,
   ignoring case; a parameter's default value is used when its member is absent.
-  A `float` or `double` default may be `NaN`, an infinity or `-0.0`; it reaches the constructor exactly (the sign of zero included).
+  A `float` or `double` default may be `NaN`, an infinity or `-0.0`; it reaches the constructor as the same value (the sign of zero included; a NaN stays a NaN).
   A parameter bound to a `[JsonIgnore]` member receives its default value on read, as System.Text.Json passes it.
   The generated reader holds every argument in a local of the parameter's own type and passes the local by name, so the call
   binds to the chosen constructor and to no other overload. A parameter passed by reference (`ref`, `in`, `out`) is refused (JSONLITE003).
