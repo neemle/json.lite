@@ -2,6 +2,16 @@
 
 # Changelog
 
+## Unreleased
+
+- Planning a type takes time linear in its number of properties. The slot resolution searched the whole list of declarations
+  once per property, the constructor binding scanned the slots and the members once per parameter, the hiding check walked the
+  chain of bases once per slot and the object initializer scanned its list once per required member, so a class with 20,000
+  public properties took 8 to 12 seconds to plan, a constructor with that many parameters 21 seconds and 9 GB of allocation,
+  and 20,000 overrides 48 seconds. Each is now an index built once (the declarations of a root, the member that hides a name,
+  the slots a parameter can bind to, the names already initialized); the same class plans in about a second. The generated
+  code, the order of the members and every diagnostic are unchanged.
+
 ## 0.1.1
 
 - The planner no longer expands without end, or overflows the stack, on a generic type that holds itself with a growing

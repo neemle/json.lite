@@ -284,6 +284,21 @@ internal sealed partial class Planner
         }
         if (!compilation.IsSymbolAccessibleWithin(chosen, compilation.Assembly))
             return Fail(sized, "the chosen constructor is not accessible to this assembly");
+        // The slots a parameter can bind to, indexed once: a slot binds when it is serialized (a member exists for it) or excluded.
+        // The index keeps the slot order, so a message that lists the slots of a name lists them as before.
+        var memberIndexes = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = 0; i < members.Count; i++) memberIndexes.TryAdd(members[i].ClrName, i);
+        var bindable = new Dictionary<string, List<PropertySlot>>(StringComparer.OrdinalIgnoreCase);
+        var bindableExact = new Dictionary<string, PropertySlot>(StringComparer.Ordinal);
+        foreach (var slot in slots)
+        {
+            if (slot.Inclusion != Inclusion.Excluded && !memberIndexes.ContainsKey(slot.Name)) continue;
+            if (!bindable.TryGetValue(slot.Name, out var sameName)) bindable.Add(slot.Name, sameName = new List<PropertySlot>());
+            sameName.Add(slot);
+            bindableExact.TryAdd(slot.Name, slot);
+        }
+        var noSlots = new List<PropertySlot>();
+        var boundMembers = new HashSet<int>();
         foreach (var parameter in chosen.Parameters)
         {
             if (parameter.RefKind != RefKind.None)
@@ -293,20 +308,19 @@ internal sealed partial class Planner
                 return Fail(sized, $"the constructor parameter '{parameter.Name}' has a type that a local of the generated reader cannot hold ({parameterType.Display})");
             // A parameter binds to a slot by name: the slot of exactly that name, else the one slot whose name differs from it
             // only in case. A slot binds when it is serialized (a member exists for it) or excluded (the argument is a default).
-            var candidates = slots.Where(slot => string.Equals(slot.Name, parameter.Name, StringComparison.OrdinalIgnoreCase)
-                && (slot.Inclusion == Inclusion.Excluded || members.Any(m => m.ClrName == slot.Name))).ToList();
-            var bound = candidates.FirstOrDefault(slot => slot.Name == parameter.Name) ?? (candidates.Count == 1 ? candidates[0] : null);
+            var candidates = bindable.TryGetValue(parameter.Name, out var sameName) ? sameName : noSlots;
+            var bound = bindableExact.TryGetValue(parameter.Name, out var exact) ? exact : candidates.Count == 1 ? candidates[0] : null;
             if (bound is null)
                 return Fail(sized, candidates.Count == 0
                     ? $"the constructor parameter '{parameter.Name}' matches no serialized property"
                     : $"the constructor parameter '{parameter.Name}' matches several properties that differ only in case ({string.Join(", ", candidates.Select(c => c.Name))})");
-            var index = bound.Inclusion == Inclusion.Excluded ? -1 : members.FindIndex(m => m.ClrName == bound.Name);
+            var index = bound.Inclusion == Inclusion.Excluded ? -1 : memberIndexes[bound.Name];
             if (index >= 0)
             {
                 var slotType = Admit(bound.Root.Type, parameter.Locations.FirstOrDefault(), sized.Display + "." + bound.Name);
                 if (!SymbolEqualityComparer.Default.Equals(slotType.Type, parameterType.Type))
                     return Fail(sized, $"the constructor parameter '{parameter.Name}' does not have the type of its property");
-                if (arguments.Any(a => a.Member == index))
+                if (!boundMembers.Add(index))
                     return Fail(sized, $"more than one constructor parameter binds to the property '{bound.Name}'");
                 members[index] = members[index] with { Assign = Assign.Constructor };
             }
@@ -328,7 +342,8 @@ internal sealed partial class Planner
         for (var i = 0; i < members.Count; i++)
             if (members[i].Assign == Assign.Init || members[i].Assign != Assign.None && required.Contains(members[i].ClrName))
                 result.Add(new InitShape(members[i].ClrName, i));
-        result.AddRange(required.Where(name => result.All(r => r.ClrName != name)).OrderBy(n => n, StringComparer.Ordinal)
+        var listed = new HashSet<string>(result.Select(r => r.ClrName), StringComparer.Ordinal);
+        result.AddRange(required.Where(name => !listed.Contains(name)).OrderBy(n => n, StringComparer.Ordinal)
             .Select(name => new InitShape(name, -1)));
         return result;
     }
