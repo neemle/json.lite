@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using Microsoft.CodeAnalysis;
+using Neemle.JsonLite.Emit;
 using Xunit;
 
 namespace Neemle.JsonLite.Tests;
@@ -287,5 +288,19 @@ public sealed partial class GeneratorTests
             + "[Neemle.JsonLite.JsonLiteRequired] public int X { get; } }");
 
         Refused(run, "X");
+    }
+
+    [Fact]
+    public void The_descriptor_is_an_error_of_the_JsonLite_category_and_is_one_of_the_diagnostics_the_emitter_lists()
+    {
+        var descriptor = JsonLiteDiagnostics.RequiredUnassignable;
+
+        Assert.Equal("JSONLITE009", descriptor.Id);
+        Assert.Equal("Required member cannot be assigned", descriptor.Title.ToString());
+        Assert.Equal("JsonLite", descriptor.Category);
+        Assert.Equal(DiagnosticSeverity.Error, descriptor.DefaultSeverity);
+        Assert.True(descriptor.IsEnabledByDefault);
+        Assert.Contains(descriptor, JsonLiteDiagnostics.All);
+        Assert.Equal(Enumerable.Range(1, 9).Select(i => $"JSONLITE{i:000}"), JsonLiteDiagnostics.All.Select(d => d.Id));
     }
 }
