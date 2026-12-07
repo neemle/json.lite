@@ -82,7 +82,8 @@ internal sealed partial class Planner
             var ignore = declarations.Select(d => Ignore(d.GetAttributes(), d, display)).ToList().FirstOrDefault(kind => kind is not null)
                 ?? IgnoreKind.None;
             var inclusion = IsHidden(type, declarations[0]) ? Inclusion.Unsupported : Include(root, ignore, display);
-            var converters = Winning(declarations, a => options.HonorJsonConverterAttribute && Is(a, JsonConverterAttribute));
+            // Whether a [JsonConverter] is read at all (HonorJsonConverterAttribute) is the planner's to decide where it reads one.
+            var converters = Winning(declarations, a => Is(a, JsonConverterAttribute));
             slots.Add(new PropertySlot(root.Name, root, declarations[0],
                 Winning(declarations, a => options.NameAttributes.Any(n => Is(a, n)) && AttributeArguments.FirstString(a) is not null),
                 Winning(declarations, a => Is(a, JsonLiteRequired) || Is(a, JsonRequiredAttribute)),
