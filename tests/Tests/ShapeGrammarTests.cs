@@ -201,4 +201,27 @@ public sealed partial class GeneratorTests
             context.Unload();
         }
     }
+
+    // The defaults axis (JSON-6): the default of an optional float or double constructor parameter x its value x what the
+    // bound member is (serialized, ignored, ignored when default) x its accessor. Every combination is valid and supported, so
+    // none may be reported or skipped: each must compile without a diagnostic and hand the constructor its declared default.
+    [Fact]
+    public void Every_combination_of_floating_default_value_binding_and_accessor_reaches_the_constructor()
+    {
+        var failures = new ConcurrentBag<string>();
+        var cases = (from type in new[] { "float", "double", "float?", "double?" }
+                     from kind in new[] { "NaN", "PositiveInfinity", "NegativeInfinity", "NegativeZero", "One", "NegativeOne", "MaxValue", "MinValue", "Epsilon" }
+                     from binding in Enum.GetValues<Binding>()
+                     from reach in Enum.GetValues<Reach>()
+                     select (type, kind, binding, reach)).ToList();
+        var exercised = 0;
+        Parallel.ForEach(cases, c =>
+        {
+            Interlocked.Increment(ref exercised);
+            if (DefaultProblem(c.type, c.kind, c.binding, c.reach) is { } problem) failures.Add(problem);
+        });
+        Assert.True(failures.IsEmpty, string.Join("\n----\n", failures.Take(5)) + $"\n{failures.Count} failures in {cases.Count} cases");
+        Assert.Equal(4 * 9 * 3 * 3, cases.Count);
+        Assert.Equal(cases.Count, exercised);
+    }
 }
