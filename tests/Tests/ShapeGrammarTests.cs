@@ -201,4 +201,36 @@ public sealed partial class GeneratorTests
             context.Unload();
         }
     }
+    // JSON-5: the attribute axis. For every attribute kind (name, required, string enum, converter), every combination of what
+    // the three declarations of a chain carry, an overriding or a hiding leaf, and an attribute of another kind beside it,
+    // the codec json.lite generates compiles and, loaded, writes and reads as the policy says: the most derived declaration of
+    // the slot that carries an attribute of the kind decides, and a hiding member inherits nothing.
+    [Fact]
+    public void Every_combination_of_attribute_kind_declaration_chain_and_hiding_leaf_is_planned_by_the_most_derived_declaration()
+    {
+        var failures = new ConcurrentBag<string>();
+        var cases = 0;
+        var reported = 0;
+        Parallel.ForEach(AttributeAxes(), axis =>
+        {
+            Interlocked.Increment(ref cases);
+            var run = Run(axis.Source());
+            if (run.Exception is not null) { failures.Add($"{axis}: the generator threw {run.Exception.GetType().Name}: {run.Exception.Message}"); return; }
+            var ids = run.Diagnostics.Select(d => d.Id).ToList();
+            if (axis.ExpectedReport)
+            {
+                Interlocked.Increment(ref reported);
+                if (!ids.SequenceEqual(new[] { "JSONLITE004" })) failures.Add($"{axis}: expected one JSONLITE004, got {string.Join(",", ids)}\n{axis.Source()}");
+                return;
+            }
+            var errors = run.Output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+            if (ids.Count > 0 || errors.Count > 0) { failures.Add($"{axis}: diagnostics {string.Join(",", ids)} errors {string.Join("; ", errors)}\n{axis.Source()}"); return; }
+            var wire = OnTheWire(run, "App.Leaf", "{}");
+            var expected = $"{{\"{axis.ExpectedName}\":{(axis.ExpectedText ? "\"A\"" : "0")}}}";
+            if (wire.Json != expected) failures.Add($"{axis}: wrote {wire.Json}, expected {expected}\n{axis.Source()}");
+            if ((wire.ReadFailure is not null) != axis.ExpectedRequired) failures.Add($"{axis}: reading {{}} failed with {wire.ReadFailure ?? "nothing"}, required should be {axis.ExpectedRequired}");
+        });
+        Assert.True(failures.IsEmpty, string.Join("\n----\n", failures.Take(5)) + $"\n{failures.Count} failures in {cases} cases");
+        Assert.True(cases == AttributeAxes().Count() && cases == 356 && reported == 44, $"cases {cases}, reported {reported}");
+    }
 }
