@@ -17,6 +17,12 @@
   where the virtual member's name collided, is no longer reported. A covariant override reads its attributes by the same rule (its
   name and required marker now apply); the type is still the virtual member's. A member that hides a base member (`new`) still starts a
   slot of its own and inherits nothing. See [supported shapes](supported-shapes.md).
+- The optional constructor parameter of type `float` or `double` (or nullable) whose default is `NaN`, `PositiveInfinity` or
+  `NegativeInfinity` no longer produces a reader that does not compile. The default was written as its round-trip text with a
+  suffix, so `double.NaN` became `NaND` and the infinities `InfinityD` (CS0103, whether the parameter is bound to a serialized
+  or to an ignored member). They are now written as `float.NaN`, `float.PositiveInfinity`, `float.NegativeInfinity` and the
+  `double` equivalents; a finite default is unchanged, and `-0.0` keeps its sign (`-0D`, `-0F`). The shape grammar test
+  gains a defaults axis (type, value, how the member is bound, accessor).
 
 ## 0.1.1
 
