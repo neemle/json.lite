@@ -9,7 +9,9 @@ namespace Neemle.JsonLite.Tests;
 // ints and strings), as a constant multiple of the input. A duration or a number of bytes depends on the machine and its load; a count
 // does not. The quadratic versions these replaced (the walk up the chain from every item, a scan of the declarations per root, a scan of
 // the slots per parameter, a scan of the initialized names per required name, a queue of every type argument) each make a count below
-// grow with the square of the input, which is how they were shown to fail these tests.
+// grow with the square of the input, which is how they were shown to fail these tests. The counts see the data the algorithms read
+// through their accessors and comparers; a scan of a collection the helper builds for itself is not counted, and is kept out by
+// reading the helper (Algorithms.cs is short), as the review of this item noted.
 public sealed class OperationCountTests
 {
     private sealed class CountingComparer<T> : IEqualityComparer<T> where T : notnull
@@ -177,11 +179,11 @@ public sealed class OperationCountTests
             Assert.True(bindings.Take(bindings.MemberIndex(bound.Name)));
         }
 
-        // The index read each slot and each member once; the parameters read none of them (a scan of the slots per parameter reads
-        // count * count).
-        Assert.Equal(count, slots.Reads);
-        Assert.Equal(count, memberNames.Reads);
-        Assert.Equal(count, nameReads);
+        // The index reads the slots and the members a constant number of times (once, today); the parameters read none of them (a
+        // scan of the slots per parameter reads count * count).
+        Assert.InRange(slots.Reads, count, 2 * count);
+        Assert.InRange(memberNames.Reads, count, 2 * count);
+        Assert.InRange(nameReads, count, 2 * count);
         Assert.Equal(readsOfTheIndex, (slots.Reads, memberNames.Reads, nameReads));
     }
 

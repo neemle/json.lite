@@ -25,14 +25,12 @@
   gains a defaults axis (type, value, how the member is bound, accessor).
 - Planning a type takes time linear in its number of properties. The slot resolution searched the whole list of declarations
   once per property, the constructor binding scanned the slots and the members once per parameter, the hiding check walked the
-  chain of bases once per slot and the object initializer scanned its list once per required member, so a class with 20,000
-  public properties took 8 to 12 seconds to plan, a constructor with that many parameters 21 seconds and 9 GB of allocation,
-  and 20,000 overrides 48 seconds. Each is now an index built once (the declarations of a root, the member that hides a name,
-  the slots a parameter can bind to, the names already initialized); the same class plans in about a second. The generated
-  code, the order of the members and every diagnostic are unchanged.
-  The root of an override is found once per property symbol, so a property overridden at each of 8,000 levels of a chain is no
-  longer quadratic in the depth: 32,004,000 reads of the overridden property became 8,000, and planning with the symbols bound
-  went from 1.2 to 1.8 s to about 0.1 s.
+  chain of bases once per slot and the object initializer scanned its list once per required member, so the work of a class with
+  thousands of properties grew with the square of their number. Each is now an index built once (the declarations of a root, the
+  member that hides a name, the slots a parameter can bind to, the names already initialized), and the root of an override is
+  found once per property symbol, so a property overridden at each of 8,000 levels of a chain reads the overridden property 8,000
+  times and not 32,004,000. The algorithms are written over the data they read (`Algorithms.cs`) and the tests assert their cost
+  as numbers of operations. The generated code, the order of the members and every diagnostic are unchanged.
 
 ## 0.1.1
 

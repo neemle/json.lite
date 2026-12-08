@@ -62,9 +62,8 @@ above), and `OperationCountTests` asserts their cost as a number of operations o
 input (the walk up an override chain reads each parent once, each slot and member is read once whatever the number of
 parameters, a very wide argument list is read to the limit and not past it): a duration or a number of bytes depends on the
 machine, a count does not. So a class of 20,000 properties, a constructor of that many parameters and a property overridden at
-each of 8,000 levels are planned in time linear in their size; the planner took seconds to minutes for them before (measured:
-8 to 12 s for 20,000 plain properties, 21 s and 9 GB for a constructor of 20,000 parameters, 32,004,000 reads of the
-overridden property for the chain of 8,000 levels). `A_class_of_thousands_of_properties_is_planned_with_every_member_in_its_place`
+each of 8,000 levels are planned in time linear in their size (the chain of 8,000 levels reads the overridden property 8,000
+times, where the walk from every declaration read it 32,004,000 times). `A_class_of_thousands_of_properties_is_planned_with_every_member_in_its_place`
 and `A_property_overridden_at_each_level_of_a_deep_chain_is_planned_as_one_slot` plan such types on real symbols and assert the
 output only. The constructed base types
 on the chain are not admitted: their declared members are read, but the planner walks and formats no type argument of a base
