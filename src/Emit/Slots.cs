@@ -80,15 +80,7 @@ internal sealed partial class Planner
         }
         // The declarations of each root (the root and every override of it along the chain), found once and kept in the order
         // they were declared, so the work does not grow with the number of roots times the number of declarations.
-        var byRoot = new Dictionary<IPropertySymbol, List<IPropertySymbol>>(SymbolEqualityComparer.Default);
-        var rootOf = new Dictionary<IPropertySymbol, IPropertySymbol>(SymbolEqualityComparer.Default);
-        var path = new List<IPropertySymbol>();
-        foreach (var property in declared)
-        {
-            var key = RootOf(property, rootOf, path);
-            if (!byRoot.TryGetValue(key, out var group)) byRoot.Add(key, group = new List<IPropertySymbol>());
-            group.Add(property);
-        }
+        var byRoot = Algorithms.GroupByRoot<IPropertySymbol>(declared, TryOverridden, SymbolEqualityComparer.Default);
         // One slot per name: the first root of it, and the level of the type that declares the member the type exposes.
         var roots = new List<IPropertySymbol>();
         var declaringLevels = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -166,27 +158,12 @@ internal sealed partial class Planner
         return hiding;
     }
 
-    // The virtual member a property overrides, through every override between them (the property itself when it overrides nothing).
-    // Each symbol is answered once per call of ResolveSlots: the walk up the chain stops at the first symbol already answered
-    // (known), and every symbol it passed is given the root it found, so a property overridden at each of N levels costs N reads of
-    // OverriddenProperty and not N(N+1)/2. The symbols are keyed as the groups of ResolveSlots are (SymbolEqualityComparer.Default).
-    private static IPropertySymbol RootOf(IPropertySymbol property, Dictionary<IPropertySymbol, IPropertySymbol> known, List<IPropertySymbol> path)
+    // The property a property overrides, if it overrides one (the walk up the chain to the root is Algorithms.GroupByRoot's).
+    private static bool TryOverridden(IPropertySymbol property, out IPropertySymbol overridden)
     {
-        path.Clear();
-        var current = property;
-        IPropertySymbol root;
-        while (!known.TryGetValue(current, out root!))
-        {
-            path.Add(current);
-            if (current.OverriddenProperty is not { } overridden)
-            {
-                root = current;
-                break;
-            }
-            current = overridden;
-        }
-        foreach (var visited in path) known[visited] = root;
-        return root;
+        var parent = property.OverriddenProperty;
+        overridden = parent!;
+        return parent is not null;
     }
 
     private Inclusion Include(IPropertySymbol root, IgnoreKind ignore, string display)

@@ -56,15 +56,17 @@ The one thing these do not bound is work that a type does without visiting a typ
 of the type, and the chain of bases of a type is walked twice (once to collect the declared properties, once to find for each
 name the most derived member that hides it), so that work is the number of members on the chain (source text). Each loop
 over the properties of a type reads an index built once: the declarations of a root, the member that hides a name, the
-constructor parameters that a slot can bind to and the names the object initializer already sets. So a class of 20,000
-properties is planned in time linear in them (`A_class_of_thousands_of_properties_is_planned_in_time_linear_in_their_number`
-holds the output and a time bound), where it took seconds and, with a constructor of that many parameters, 9 GB of
-allocation. The root of each override (`RootOf`) is found once per property symbol, memoised for the type being resolved
-(the cache lives in one call of `ResolveSlots`, no static state), so a property overridden at each level of an N-deep chain is
-planned in time linear in N (`A_property_overridden_at_each_level_of_a_deep_chain_is_planned_in_time_linear_in_the_depth`
-next to the test above). Measured at 8,000 levels: 32,004,000 reads of `OverriddenProperty` before and 8,000 after, planning
-1.2 to 1.8 s before and about 0.1 s after with the symbols already bound; Roslyn's own binding of the levels is linear and
-the larger part (1.3 to 1.8 s cold), which is why the test binds first and times only the plan. The constructed base types
+constructor parameters that a slot can bind to and the names the object initializer already sets. These algorithms are written
+over the data they read (`Algorithms.cs`: `GroupByRoot`, `ParameterBindings`, `InitializedNames`, and `Parts` of the budget
+above), and `OperationCountTests` asserts their cost as a number of operations on counting fakes, a constant multiple of the
+input (the walk up an override chain reads each parent once, each slot and member is read once whatever the number of
+parameters, a very wide argument list is read to the limit and not past it): a duration or a number of bytes depends on the
+machine, a count does not. So a class of 20,000 properties, a constructor of that many parameters and a property overridden at
+each of 8,000 levels are planned in time linear in their size; the planner took seconds to minutes for them before (measured:
+8 to 12 s for 20,000 plain properties, 21 s and 9 GB for a constructor of 20,000 parameters, 32,004,000 reads of the
+overridden property for the chain of 8,000 levels). `A_class_of_thousands_of_properties_is_planned_with_every_member_in_its_place`
+and `A_property_overridden_at_each_level_of_a_deep_chain_is_planned_as_one_slot` plan such types on real symbols and assert the
+output only. The constructed base types
 on the chain are not admitted: their declared members are read, but the planner walks and formats no type argument of a base
 (a member type is admitted before anything reads it). A base chain whose type arguments double at each level
 (`D0<T> : D1<Pair<T, T>>`) was measured at 400 levels: about 80 ms and 2 MB, and 800 levels about 270 ms and 8 MB, so the
