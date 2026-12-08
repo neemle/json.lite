@@ -18,13 +18,20 @@ public sealed partial class GeneratorTests
     private static RunResult RunRoot(string declaration, string type = "C") =>
         Run($"[assembly: Neemle.JsonLite.JsonLiteRoot(typeof(App.{type}))]\nnamespace App;\n" + declaration);
 
-    private static void Refused(RunResult run, params string[] members)
+    private static void Refused(RunResult run, params string[] members) => RefusedIn(run, "C", members);
+
+    // The members are named as the message names them: the display of the type that is planned, a dot, the member.
+    private static void RefusedIn(RunResult run, string type, params string[] members) =>
+        RefusedAs(run, members.Select(m => $"{type}.{m}").ToArray());
+
+    // The names are as the message names them, after the namespace: the display of the type that is planned, a dot, the member.
+    private static void RefusedAs(RunResult run, params string[] names)
     {
         NoException(run);
         var reported = run.Diagnostics.Where(d => d.Id == "JSONLITE009").Select(d => d.GetMessage()).ToList();
-        Assert.Equal(members.Select(m => $"'global::App.C.{m}'" + Refusal).Order(StringComparer.Ordinal), reported.Order(StringComparer.Ordinal));
+        Assert.Equal(names.Select(n => $"'global::App.{n}'" + Refusal).Order(StringComparer.Ordinal), reported.Order(StringComparer.Ordinal));
         Assert.All(run.Diagnostics, d => Assert.Equal(DiagnosticSeverity.Error, d.Severity));
-        Assert.Equal(members.Length, run.Diagnostics.Length);
+        Assert.Equal(names.Length, run.Diagnostics.Length);
         // The error stops the build, and the codec that is still written compiles: no CS0103 follows it.
         Assert.True(run.Output.GetDiagnostics().All(d => d.Severity != DiagnosticSeverity.Error), Errors(run));
     }
@@ -193,24 +200,30 @@ public sealed partial class GeneratorTests
             + " [Neemle.JsonLite.JsonLiteRequired] public int X { get; } public int Y { get; } }");
 
         Accepted(run);
+        var (present, missing) = ReadBack(run, "App.C", "x", "{\"x\":7}", "{\"y\":1}");
+
+        Assert.Equal(7, present);
+        Assert.Contains("x", missing);
+    }
+
+    // Loads the emitted codec of a type and reads two inputs: the value of the property read from the first, and the message
+    // of the JsonLiteException the second is refused with.
+    private static (object? Present, string Missing) ReadBack(RunResult run, string typeName, string property, string present, string missing)
+    {
         using var image = new MemoryStream();
-        Assert.True(run.Output.Emit(image).Success);
+        Assert.True(run.Output.Emit(image).Success, run.Text);
         var context = new AssemblyLoadContext(null, isCollectible: true);
         try
         {
             image.Position = 0;
             var assembly = context.LoadFromStream(image);
             RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
-            var c = assembly.GetType("App.C")!;
-            var read = typeof(JsonCodec).GetMethod("Read")!.MakeGenericMethod(c);
-            var x = c.GetProperty("X")!;
-
-            var present = read.Invoke(null, new object[] { "{\"x\":7}" });
-            Assert.Equal(7, x.GetValue(present));
-
-            var thrown = Assert.Throws<TargetInvocationException>(() => read.Invoke(null, new object[] { "{\"y\":1}" }));
-            Assert.IsType<JsonLiteException>(thrown.InnerException);
-            Assert.Contains("x", thrown.InnerException!.Message);
+            var type = assembly.GetType(typeName)!;
+            var read = typeof(JsonCodec).GetMethod("Read")!.MakeGenericMethod(type);
+            var value = type.GetProperty(property, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase)!
+                .GetValue(read.Invoke(null, new object[] { present }));
+            var thrown = Assert.Throws<TargetInvocationException>(() => read.Invoke(null, new object[] { missing }));
+            return (value, Assert.IsType<JsonLiteException>(thrown.InnerException).Message);
         }
         finally
         {
