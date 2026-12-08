@@ -4,6 +4,25 @@
 
 ## Unreleased
 
+- The name, `required`, string-enum and `[JsonConverter]` attributes of a property slot, and the attributes json.lite reports as
+  unsupported, are read as the ignore attribute is (0.1.1): from the most derived declaration of the slot (the virtual member
+  and its overrides) that carries one of the kind, each kind on its own, and not from the virtual member alone. This changes
+  the wire of a type whose override carries a different attribute than the virtual member: `[JsonLiteName("b")]` on an override
+  over a virtual member named `"a"` is now written as `"b"` (it was `"a"`), a `[JsonLiteRequired]`, `[JsonRequired]` or string-enum
+  marker on any declaration of the chain (the virtual member, a middle override or the leaf) applies to the member, and an override's `[JsonConverter]` replaces the virtual member's (the string
+  enum converter on an override over a custom converter is no longer reported, a custom one over a string enum converter is). An
+  ignored override keeps its own JSON name and its place in the order. A JSON name now comes from the most derived declaration
+  that carries a name, so an override renamed to the JSON name of another member of the type that is written is reported as JSONLITE006 (it
+  was not, while the virtual member's name differed), and an override renamed away from the name another member has,
+  where the virtual member's name collided, is no longer reported. A covariant override reads its attributes by the same rule (its
+  name and required marker now apply); the type is still the virtual member's. A member that hides a base member (`new`) still starts a
+  slot of its own and inherits nothing. See [supported shapes](supported-shapes.md).
+- The optional constructor parameter of type `float` or `double` (or nullable) whose default is `NaN`, `PositiveInfinity` or
+  `NegativeInfinity` no longer produces a reader that does not compile. The default was written as its round-trip text with a
+  suffix, so `double.NaN` became `NaND` and the infinities `InfinityD` (CS0103, whether the parameter is bound to a serialized
+  or to an ignored member). They are now written as `float.NaN`, `float.PositiveInfinity`, `float.NegativeInfinity` and the
+  `double` equivalents; a finite default is unchanged, and `-0.0` keeps its sign (`-0D`, `-0F`). The shape grammar test
+  gains a defaults axis (type, value, how the member is bound, accessor).
 - Planning a type takes time linear in its number of properties. The slot resolution searched the whole list of declarations
   once per property, the constructor binding scanned the slots and the members once per parameter, the hiding check walked the
   chain of bases once per slot and the object initializer scanned its list once per required member, so a class with 20,000
@@ -11,12 +30,6 @@
   and 20,000 overrides 48 seconds. Each is now an index built once (the declarations of a root, the member that hides a name,
   the slots a parameter can bind to, the names already initialized); the same class plans in about a second. The generated
   code, the order of the members and every diagnostic are unchanged.
-- The optional constructor parameter of type `float` or `double` (or nullable) whose default is `NaN`, `PositiveInfinity` or
-  `NegativeInfinity` no longer produces a reader that does not compile. The default was written as its round-trip text with a
-  suffix, so `double.NaN` became `NaND` and the infinities `InfinityD` (CS0103, whether the parameter is bound to a serialized
-  or to an ignored member). They are now written as `float.NaN`, `float.PositiveInfinity`, `float.NegativeInfinity` and the
-  `double` equivalents; a finite default is unchanged, and `-0.0` keeps its sign (`-0D`, `-0F`). The shape grammar test
-  gains a defaults axis (type, value, how the member is bound, accessor).
 
 ## 0.1.1
 

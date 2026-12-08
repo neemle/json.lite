@@ -54,7 +54,23 @@
   member of the same name the generated code can reach (a field, a method, a nested type, a non-public property such as `internal`) is
   out of reach: it is neither written nor read, it reserves no JSON name, and no constructor parameter binds to it. A hiding member
   that is private or protected hides nothing.
-  The name, `required`, string-enum and other attributes of a slot are still those of its root declaration (the virtual member).
+  **The same rule holds for every other kind of attribute, each kind on its own.** The name attributes (`[JsonLiteName]`,
+  `[JsonPropertyName]`, or a configured one; one whose first argument is not a string carries no name), the required markers
+  (`[JsonLiteRequired]`, `[JsonRequired]`), the string-enum markers, `[JsonConverter]` and each attribute json.lite does not support
+  are those of the most derived declaration of the slot that carries one of that kind; a declaration that carries none defers to
+  the next base declaration. So an override with `[JsonLiteName("b")]` over a virtual member named `"a"` is written as `"b"`, and a
+  `[JsonLiteRequired]` or `[JsonLiteStringEnum]` on any declaration of the chain applies to the member (a marker only ever says yes,
+  so the first one met decides). `[JsonConverter]` is decided by its value: the string enum converter marks a string enum, any other
+  converter is JSONLITE004, and the most derived `[JsonConverter]` of the chain is the one that counts (all of this while
+  `HonorJsonConverterAttribute` is on, its default; off, a `[JsonConverter]` is read as nothing). Declaration comes before
+  attribute: an override's `[JsonPropertyName]` beats a virtual member's `[JsonLiteName]`; the order of the option list breaks a tie
+  only between attributes of the one declaration that wins. The kinds are independent of each other, and a member that hides the chain
+  (`new`) takes nothing from it. The C# `required` modifier is the compiler's and is unchanged. A JSONLITE004 for an attribute written
+  on an override is located at the declaration the slot is rooted at (the virtual member), not at the attribute.
+  The JSON name of a slot is the one that rule gives, so a name on an override can make it collide with another written member (JSONLITE006), and
+  an override renamed away from a name another member has no longer collides. A covariant override (`override Dog Pet` over `virtual Animal Pet`)
+  reads its attributes by the same rule, while the codec still uses the virtual member's type for the member. This is json.lite's rule;
+  it is not a statement about how System.Text.Json reads the attributes of an inherited member.
   A codec is planned for one type: a value handed to the codec of its base type is written as that base type's object.
   An attribute named by `JsonLiteIgnoreAttributes` is read for a `Condition` that is one of the four values above (named,
   or as its only constructor argument). A `Condition` of any other kind (an array, a type, an unresolved value, `null`) is reported

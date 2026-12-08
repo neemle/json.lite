@@ -31,13 +31,19 @@ internal enum Inclusion
 // One property of an object type as the codec sees it: every declaration of the name along the base chain folded into one.
 // Root is the declaration the slot is rooted at (the most derived declaration that is not an override: the virtual member
 // an override overrides, or the member that hides a base one), MostDerived the declaration the type itself exposes (an
-// override, or Root when nothing overrides it). Attributes is the effective attribute set and Ignore the effective ignore
-// kind, both under the one policy PropertySlots states; Inclusion is decided once, here.
+// override, or Root when nothing overrides it). The attribute arrays and Ignore are the effective ones, each of a kind of
+// attribute under the one policy PropertySlots states: Names the name attributes, Required the required markers, StringEnum
+// the string-enum markers and the [JsonConverter] attributes (what marks a string enum), Reported the attributes json.lite
+// does not support and the [JsonConverter] attributes (checked by the planner, which reports what it does not know).
+// Inclusion is decided once, here.
 internal sealed record PropertySlot(
     string Name,
     IPropertySymbol Root,
     IPropertySymbol MostDerived,
-    ImmutableArray<AttributeData> Attributes,
+    ImmutableArray<AttributeData> Names,
+    ImmutableArray<AttributeData> Required,
+    ImmutableArray<AttributeData> StringEnum,
+    ImmutableArray<AttributeData> Reported,
     IgnoreKind Ignore,
     Inclusion Inclusion);
 
@@ -49,8 +55,13 @@ internal sealed partial class Planner
     //     carries none (no ignore attribute, or one whose Condition cannot be read, which is reported) defers to the next
     //     base declaration, and an explicit Never counts as carrying one. A member that hides a base member starts a slot
     //     of its own: what it hides is no declaration of it;
-    //   - every other attribute (name, required, string enum, unsupported) is read from the root declaration, as it was
-    //     before overrides were looked at.
+    //   - so is every other kind of attribute, each kind on its own: the name attributes, the required markers, the string-enum
+    //     markers, the [JsonConverter] attributes and each attribute json.lite does not support are those of the most
+    //     derived declaration that carries one of the kind, and every attribute of the kind that declaration carries counts
+    //     (a declaration with two name attributes keeps both; the option list breaks the tie). A name attribute with no
+    //     string for an argument carries no name. A kind no declaration carries is empty. Kinds are independent of each other
+    //     (an attribute class that is two kinds by configuration is read once per kind), and a hiding member starts a slot
+    //     of its own as above, so the declarations it hides give it nothing.
     private List<PropertySlot> ResolveSlots(Sized sized)
     {
         var type = (INamedTypeSymbol)sized.Type;
@@ -94,9 +105,45 @@ internal sealed partial class Planner
             var ignore = declarations.Select(d => Ignore(d.GetAttributes(), d, display)).ToList().FirstOrDefault(kind => kind is not null)
                 ?? IgnoreKind.None;
             var inclusion = hiding.Contains(root.Name) ? Inclusion.Unsupported : Include(root, ignore, display);
-            slots.Add(new PropertySlot(root.Name, root, declarations[0], root.GetAttributes(), ignore, inclusion));
+            // Whether a [JsonConverter] is read at all (HonorJsonConverterAttribute) is the planner's to decide where it reads one.
+            var converters = Winning(declarations, a => Is(a, JsonConverterAttribute));
+            slots.Add(new PropertySlot(root.Name, root, declarations[0],
+                Winning(declarations, a => options.NameAttributes.Any(n => Is(a, n)) && AttributeArguments.FirstString(a) is not null),
+                Winning(declarations, a => Is(a, JsonLiteRequired) || Is(a, JsonRequiredAttribute)),
+                Winning(declarations, a => options.StringEnumAttributes.Any(n => Is(a, n))).AddRange(converters),
+                Reported(declarations), ignore, inclusion));
         }
         return slots;
+    }
+
+    // The attributes of one kind of a slot: those of the most derived declaration that carries one, none when no declaration does.
+    private static ImmutableArray<AttributeData> Winning(List<IPropertySymbol> declarations, Func<AttributeData, bool> ofKind)
+    {
+        foreach (var declaration in declarations)
+        {
+            var own = declaration.GetAttributes().Where(ofKind).ToImmutableArray();
+            if (own.Length > 0) return own;
+        }
+        return ImmutableArray<AttributeData>.Empty;
+    }
+
+    // What the planner checks and reports: each attribute json.lite does not support, and [JsonConverter], is a kind of its own, and
+    // every instance of it comes from the most derived declaration that carries it. One pass, most derived declaration first, and a
+    // declaration's attributes in the order they are written, so a type with no override reports in the order it always did (a
+    // repeated instance is the same report, which the planner folds). A kind is taken from a declaration only once every attribute
+    // of that declaration has been looked at, so all instances on the one winning declaration are kept.
+    private static ImmutableArray<AttributeData> Reported(List<IPropertySymbol> declarations)
+    {
+        var taken = new HashSet<string>(StringComparer.Ordinal);
+        var found = ImmutableArray.CreateBuilder<AttributeData>();
+        foreach (var declaration in declarations)
+        {
+            var own = declaration.GetAttributes().Select(a => (Attribute: a, Name: MetadataName(a.AttributeClass!)))
+                .Where(a => a.Name == JsonConverterAttribute || UnsupportedAttributes.Contains(a.Name)).ToList();
+            found.AddRange(own.Where(a => !taken.Contains(a.Name)).Select(a => a.Attribute));
+            taken.UnionWith(own.Select(a => a.Name));
+        }
+        return found.ToImmutable();
     }
 
     // The generated code reads and writes a member by its name on a value of the type, so a member of that name in a more

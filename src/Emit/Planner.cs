@@ -221,25 +221,25 @@ internal sealed partial class Planner
         var slots = ResolveSlots(sized);
         foreach (var slot in slots)
         {
-            // The accessors, the type and the attributes are the root's; a diagnostic points at the declaration the type exposes.
+            // The accessors and the type are the root's, the attributes those the slot's policy gives; a diagnostic points at the declaration the type exposes.
             var property = slot.Root;
             var exposed = slot.MostDerived;
             if (slot.Inclusion == Inclusion.Excluded)
             {
-                entries.Add((JsonName(property, slot.Attributes), -1));
+                entries.Add((JsonName(property, slot.Names), -1));
                 continue;
             }
             if (slot.Inclusion == Inclusion.Unsupported) continue;
-            CheckUnsupportedAttributes(property.Locations.FirstOrDefault(), slot.Attributes, display + "." + slot.Name);
-            var memberString = MarksStringEnum(slot.Attributes);
+            CheckUnsupportedAttributes(property.Locations.FirstOrDefault(), slot.Reported, display + "." + slot.Name);
+            var memberString = MarksStringEnum(slot.StringEnum);
             var propertyType = Admit(property.Type, exposed.Locations.FirstOrDefault(), display + "." + slot.Name);
             var typeId = Visit(propertyType, memberString, exposed.Locations.FirstOrDefault(), display + "." + slot.Name);
             if (typeId is null) continue;
             var setter = property.SetMethod is { DeclaredAccessibility: Accessibility.Public };
             var assign = !setter ? Assign.None : property.SetMethod!.IsInitOnly ? Assign.Init : Assign.Setter;
             var whenNotNull = slot.Ignore == IgnoreKind.WhenWritingNull && CanBeNull(property.Type);
-            members.Add(new MemberShape(property.Name, JsonName(property, slot.Attributes), typeId, propertyType.Display,
-                assign, property.IsRequired || exposed.IsRequired || slot.Attributes.Any(a => Is(a, JsonLiteRequired) || Is(a, JsonRequiredAttribute)),
+            members.Add(new MemberShape(property.Name, JsonName(property, slot.Names), typeId, propertyType.Display,
+                assign, property.IsRequired || exposed.IsRequired || !slot.Required.IsEmpty,
                 whenNotNull, slot.Ignore == IgnoreKind.WhenWritingDefault));
             entries.Add((members[members.Count - 1].JsonName, members.Count - 1));
         }
