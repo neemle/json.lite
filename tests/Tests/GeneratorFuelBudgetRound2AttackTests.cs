@@ -48,7 +48,9 @@ public sealed partial class GeneratorTests
     // (minimum, median and maximum alike; about 8 bytes an argument is the copy of the argument list that Roslyn makes, which
     // is why a smaller arity allocates less, 20,376 at 300 and 149,072 at 16,384). A planner that queues every argument
     // (the early exit of PushChildren removed) allocates 210,624 bytes, the stack growing to 8,192 entries. The bound is
-    // between them: 1.8 times the warm number and 0.7 of the walking one.
+    // between them: 1.8 times the warm number and 0.7 of the walking one. This pins what is queued (what allocates), not how many
+    // arguments are enumerated: a loop that went on reading the arguments without queueing them would cost time and no bytes,
+    // and no test-visible counter exists for it (none was added to the planner for a test).
     [Fact]
     public void Rejecting_a_very_wide_root_walks_a_bounded_number_of_its_arguments()
     {
