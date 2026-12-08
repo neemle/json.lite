@@ -74,39 +74,28 @@ internal sealed partial class Planner
     // and parameter types, and its containing types. Counted without recursion and with an early exit just past the limit, so
     // a type that is exponentially larger than its source (a type argument substituted along a chain of generic bases, or a
     // wide fan of arguments) costs at most MaxParts + 1 steps.
-    private static int Parts(ITypeSymbol type)
-    {
-        var pending = new Stack<ITypeSymbol>();
-        pending.Push(type);
-        var count = 0;
-        while (pending.Count > 0 && count <= MaxParts)
-        {
-            var part = pending.Pop();
-            count++;
-            if (part is IArrayTypeSymbol array) pending.Push(array.ElementType);
-            else if (part is IPointerTypeSymbol pointer) pending.Push(pointer.PointedAtType);
-            else if (part is IFunctionPointerTypeSymbol function)
-            {
-                pending.Push(function.Signature.ReturnType);
-                PushChildren(pending, count, function.Signature.Parameters.Select(parameter => parameter.Type));
-            }
-            else if (part is INamedTypeSymbol named)
-            {
-                PushChildren(pending, count, named.TypeArguments);
-                if (named.ContainingType is { } outer) pending.Push(outer);
-            }
-        }
-        return count;
-    }
+    private static int Parts(ITypeSymbol type) => Algorithms.Parts(type, PartsOf, MaxParts);
 
-    // The children of a part, as many as can still matter: once the parts counted and the parts waiting are more than the
-    // limit the type is rejected whatever the rest is, so the rest of a very wide argument list is neither visited nor queued.
-    private static void PushChildren(Stack<ITypeSymbol> pending, int count, IEnumerable<ITypeSymbol> children)
+    // The parts a part holds, in the order they are queued: the element or pointed-at type, a function pointer's return and parameter
+    // types, the type arguments and the containing type. Read lazily, so a very wide argument list is not read to its end.
+    private static IEnumerable<ITypeSymbol> PartsOf(ITypeSymbol part)
     {
-        foreach (var child in children)
+        switch (part)
         {
-            if (pending.Count + count > MaxParts) return;
-            pending.Push(child);
+            case IArrayTypeSymbol array:
+                yield return array.ElementType;
+                break;
+            case IPointerTypeSymbol pointer:
+                yield return pointer.PointedAtType;
+                break;
+            case IFunctionPointerTypeSymbol function:
+                yield return function.Signature.ReturnType;
+                foreach (var parameter in function.Signature.Parameters) yield return parameter.Type;
+                break;
+            case INamedTypeSymbol named:
+                foreach (var argument in named.TypeArguments) yield return argument;
+                if (named.ContainingType is { } outer) yield return outer;
+                break;
         }
     }
 

@@ -23,6 +23,14 @@
   or to an ignored member). They are now written as `float.NaN`, `float.PositiveInfinity`, `float.NegativeInfinity` and the
   `double` equivalents; a finite default is unchanged, and `-0.0` keeps its sign (`-0D`, `-0F`). The shape grammar test
   gains a defaults axis (type, value, how the member is bound, accessor).
+- Planning a type takes time linear in its number of properties. The slot resolution searched the whole list of declarations
+  once per property, the constructor binding scanned the slots and the members once per parameter, the hiding check walked the
+  chain of bases once per slot and the object initializer scanned its list once per required member, so the work of a class with
+  thousands of properties grew with the square of their number. Each is now an index built once (the declarations of a root, the
+  member that hides a name, the slots a parameter can bind to, the names already initialized), and the root of an override is
+  found once per property symbol, so a property overridden at each of 8,000 levels of a chain reads the overridden property 8,000
+  times and not 32,004,000. The algorithms are written over the data they read (`Algorithms.cs`) and the tests assert their cost
+  as numbers of operations. The generated code, the order of the members and every diagnostic are unchanged.
 
 ## 0.1.1
 

@@ -67,21 +67,38 @@ internal sealed partial class Planner
         var type = (INamedTypeSymbol)sized.Type;
         var display = sized.Display;
         var declared = new List<IPropertySymbol>();
+        var chain = new List<INamedTypeSymbol>();
+        var levels = new Dictionary<INamedTypeSymbol, int>(SymbolEqualityComparer.Default);
         for (var current = type; current is not null && current.SpecialType != SpecialType.System_Object
              && current.SpecialType != SpecialType.System_ValueType; current = current.BaseType)
+        {
+            levels.Add(current, chain.Count);
+            chain.Add(current);
             foreach (var property in current.GetMembers().OfType<IPropertySymbol>())
                 if (!property.IsStatic && !property.IsIndexer && property.DeclaredAccessibility == Accessibility.Public)
                     declared.Add(property);
-        var slots = new List<PropertySlot>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        }
+        // The declarations of each root (the root and every override of it along the chain), found once and kept in the order
+        // they were declared, so the work does not grow with the number of roots times the number of declarations.
+        var byRoot = Algorithms.GroupByRoot<IPropertySymbol>(declared, TryOverridden, SymbolEqualityComparer.Default);
+        // One slot per name: the first root of it, and the level of the type that declares the member the type exposes.
+        var roots = new List<IPropertySymbol>();
+        var declaringLevels = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var root in declared)
+            if (!root.IsOverride && !declaringLevels.ContainsKey(root.Name))
+            {
+                roots.Add(root);
+                declaringLevels.Add(root.Name, levels[byRoot[root][0].ContainingType!]);
+            }
+        var hiding = HidingNames(chain, declaringLevels);
+        var slots = new List<PropertySlot>();
+        foreach (var root in roots)
         {
-            if (root.IsOverride || !seen.Add(root.Name)) continue;
-            var declarations = declared.Where(p => SymbolEqualityComparer.Default.Equals(RootOf(p), root)).ToList();
+            var declarations = byRoot[root];
             // Every declaration is read, so an ignore attribute that cannot be read is reported wherever it is written.
             var ignore = declarations.Select(d => Ignore(d.GetAttributes(), d, display)).ToList().FirstOrDefault(kind => kind is not null)
                 ?? IgnoreKind.None;
-            var inclusion = IsHidden(type, declarations[0]) ? Inclusion.Unsupported : Include(root, ignore, display);
+            var inclusion = hiding.Contains(root.Name) ? Inclusion.Unsupported : Include(root, ignore, display);
             // Whether a [JsonConverter] is read at all (HonorJsonConverterAttribute) is the planner's to decide where it reads one.
             var converters = Winning(declarations, a => Is(a, JsonConverterAttribute));
             slots.Add(new PropertySlot(root.Name, root, declarations[0],
@@ -126,18 +143,27 @@ internal sealed partial class Planner
     // The generated code reads and writes a member by its name on a value of the type, so a member of that name in a more
     // derived type than the slot's declaration (a field, a method, a nested type, a non-public property) that the generated
     // code can reach would be bound instead of the property. The property is then out of reach and is not serialized.
-    private bool IsHidden(INamedTypeSymbol type, IPropertySymbol declaration)
+    // This is the set of names that have such a member: the chain is walked once for all names (level 0 is the type itself,
+    // then its base, and so on), and a member is looked at only in a type above the one that declares its name's slot, as
+    // when one slot was checked at a time (a type with a huge constructed base is never asked about its own members). A name
+    // with several such members is checked at each of them, where one slot stopped at the first.
+    private HashSet<string> HidingNames(List<INamedTypeSymbol> chain, Dictionary<string, int> declaringLevels)
     {
-        for (var current = type; !SymbolEqualityComparer.Default.Equals(current, declaration.ContainingType); current = current.BaseType!)
-            if (current.GetMembers(declaration.Name).Any(m => !m.IsOverride && compilation.IsSymbolAccessibleWithin(m, compilation.Assembly)))
-                return true;
-        return false;
+        var hiding = new HashSet<string>(StringComparer.Ordinal);
+        for (var level = 0; level < chain.Count; level++)
+            foreach (var member in chain[level].GetMembers())
+                if (declaringLevels.TryGetValue(member.Name, out var declaring) && level < declaring && !member.IsOverride
+                    && compilation.IsSymbolAccessibleWithin(member, compilation.Assembly))
+                    hiding.Add(member.Name);
+        return hiding;
     }
 
-    private static IPropertySymbol RootOf(IPropertySymbol property)
+    // The property a property overrides, if it overrides one (the walk up the chain to the root is Algorithms.GroupByRoot's).
+    private static bool TryOverridden(IPropertySymbol property, out IPropertySymbol overridden)
     {
-        while (property.OverriddenProperty is { } overridden) property = overridden;
-        return property;
+        var parent = property.OverriddenProperty;
+        overridden = parent!;
+        return parent is not null;
     }
 
     private Inclusion Include(IPropertySymbol root, IgnoreKind ignore, string display)

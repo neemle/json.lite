@@ -53,8 +53,19 @@ Cancellation is not a limit: `OperationCanceledException` propagates.
   by its element and at most 64 ranks, never by formatting it whole.
 
 The one thing these do not bound is work that a type does without visiting a type: a member loop is as long as the member list
-of the type, and the chain of bases of a type is walked once to collect the declared members and once per slot to look for
-a hiding member, so that work is the length of the chain (source text) times the number of slots. The constructed base types
+of the type, and the chain of bases of a type is walked twice (once to collect the declared properties, once to find for each
+name the most derived member that hides it), so that work is the number of members on the chain (source text). Each loop
+over the properties of a type reads an index built once: the declarations of a root, the member that hides a name, the
+constructor parameters that a slot can bind to and the names the object initializer already sets. These algorithms are written
+over the data they read (`Algorithms.cs`: `GroupByRoot`, `ParameterBindings`, `InitializedNames`, and `Parts` of the budget
+above), and `OperationCountTests` asserts their cost as a number of operations on counting fakes, a constant multiple of the
+input (the walk up an override chain reads each parent once, each slot and member is read once whatever the number of
+parameters, a very wide argument list is read to the limit and not past it): a duration or a number of bytes depends on the
+machine, a count does not. So a class of 20,000 properties, a constructor of that many parameters and a property overridden at
+each of 8,000 levels are planned in time linear in their size (the chain of 8,000 levels reads the overridden property 8,000
+times, where the walk from every declaration read it 32,004,000 times). `A_class_of_thousands_of_properties_is_planned_with_every_member_in_its_place`
+and `A_property_overridden_at_each_level_of_a_deep_chain_is_planned_as_one_slot` plan such types on real symbols and assert the
+output only. The constructed base types
 on the chain are not admitted: their declared members are read, but the planner walks and formats no type argument of a base
 (a member type is admitted before anything reads it). A base chain whose type arguments double at each level
 (`D0<T> : D1<Pair<T, T>>`) was measured at 400 levels: about 80 ms and 2 MB, and 800 levels about 270 ms and 8 MB, so the
