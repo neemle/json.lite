@@ -140,4 +140,53 @@ public sealed partial class GeneratorTests
         if (shape is "constructor" or "case")
             Assert.True(allocated < ScaleAllocationBound, $"{shape}: planning allocated {allocated / 1048576} MB (bound {ScaleAllocationBound / 1048576} MB)");
     }
+
+    // JSON-10: one property overridden at each level of a chain of 8,000 types. The root of each override was found by walking up
+    // the chain, 32,004,000 reads of OverriddenProperty for the chain (N(N+1)/2), and planning took 1 to 3 s with the symbols
+    // already bound. It is found once per symbol now (8,000 reads). Roslyn's own binding of the levels is linear but costs more than
+    // the plan does (1.3 to 1.8 s cold), so it is done first, on a thread with a large stack, and only the plan is timed.
+    [Fact]
+    public void A_property_overridden_at_each_level_of_a_deep_chain_is_planned_in_time_linear_in_the_depth()
+    {
+        const int levels = 8_000;
+        var source = new StringBuilder("namespace App;\npublic class C0 { public virtual int X { get; set; } }\n");
+        for (var i = 1; i <= levels; i++)
+        {
+            var attribute = i == levels ? "[Neemle.JsonLite.JsonLiteName(\"deep\")] " : i == levels / 2 ? "[Neemle.JsonLite.JsonLiteRequired] " : "";
+            source.Append("public class C").Append(i).Append(" : C").Append(i - 1).Append(" { ").Append(attribute)
+                .Append("public override int X { get; set; } }\n");
+        }
+        var compilation = Compile(source.ToString());
+        var root = Type(compilation, "App.C" + levels);
+        var (bound, bindError) = Bounded(token =>
+        {
+            var declarations = 0;
+            for (INamedTypeSymbol? level = root; level is not null && level.SpecialType != SpecialType.System_Object; level = level.BaseType)
+            {
+                var x = level.GetMembers("X").OfType<IPropertySymbol>().Single();
+                _ = x.OverriddenProperty;
+                _ = x.GetAttributes();
+                declarations++;
+            }
+            return declarations;
+        });
+        Assert.True(bindError is null, bindError?.ToString());
+        Assert.Equal(levels + 1, bound);
+
+        var (plan, allocated, elapsed) = PlanSymbols(compilation, ScaleGuard, new ITypeSymbol[] { root });
+
+        // The output: one object with one member. Its name comes from the most derived level that carries one (C8000) and its
+        // required marker from the middle one, which holds only when all 8,001 declarations are in the group of the root.
+        Assert.Empty(plan.Diagnostics);
+        var shape = Assert.Single(plan.Types, t => t.Kind == ShapeKind.Object);
+        var member = Assert.Single(shape.Members);
+        Assert.Equal("X", member.ClrName);
+        Assert.Equal("deep", member.JsonName);
+        Assert.True(member.Required);
+        Assert.Equal(Assign.Setter, member.Assign);
+
+        Assert.True(elapsed < TimeSpan.FromMilliseconds(500),
+            $"planning a chain of {levels} overrides took {elapsed.TotalMilliseconds:F0} ms and allocated {allocated / 1048576} MB (bound 500 ms)");
+        Assert.True(allocated < 100L * 1024 * 1024, $"planning a chain of {levels} overrides allocated {allocated / 1048576} MB (bound 100 MB)");
+    }
 }

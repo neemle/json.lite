@@ -30,6 +30,9 @@
   and 20,000 overrides 48 seconds. Each is now an index built once (the declarations of a root, the member that hides a name,
   the slots a parameter can bind to, the names already initialized); the same class plans in about a second. The generated
   code, the order of the members and every diagnostic are unchanged.
+  The root of an override is found once per property symbol, so a property overridden at each of 8,000 levels of a chain is no
+  longer quadratic in the depth: 32,004,000 reads of the overridden property became 8,000, and planning with the symbols bound
+  went from 1.2 to 1.8 s to about 0.1 s.
 
 ## 0.1.1
 
