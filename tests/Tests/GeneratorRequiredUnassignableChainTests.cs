@@ -109,6 +109,10 @@ public sealed partial class GeneratorTests
 
         Accepted(run);
         CodeText.Contains("MissingRequired(\"App.D\", \"x\")", run.Text);
+        var (present, missing) = ReadBack(run, "App.D", "x", "{\"x\":7}", "{}");
+
+        Assert.Equal(7, present);
+        Assert.Contains("x", missing);
     }
 
     [Theory]

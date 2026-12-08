@@ -42,7 +42,8 @@
 - **`[JsonLiteDisallowUnmapped]` or `[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]`** on a type
   refuses a member the type does not map (a get-only property counts as mapped and is skipped). Without it an unknown member is skipped.
 - **Settable properties.** Assigned only when present in the input, so initializer defaults survive.
-- **Get-only properties** are written and not read; a required marker on one is JSONLITE009 unless a constructor parameter binds it.
+- **Get-only properties** are written and not read; a required marker on one is JSONLITE009 unless a constructor parameter binds it
+  (an override that declares only the getter of a settable virtual property is assigned through the virtual member's setter, so it is not get-only here).
 - **Renaming and ignoring.** `[JsonLiteName]` or `[JsonPropertyName]`; `[JsonLiteIgnore]` or `[JsonIgnore]` (always), and
   with the condition `WhenWritingNull`, or `WhenWritingDefault` (left out when the value equals `default(T)`, compared with
   `EqualityComparer<T>.Default`; still read), or `Never`. Other attribute names can be added by build property.
