@@ -10,7 +10,23 @@
   test a "seen" flag that was never declared (CS0103, `s0` does not exist). The generator now reports the member as an error
   naming the type and the member, once per member, and still writes a reader that compiles, so no second error follows.
   A get-only property without a marker is unchanged (written, not read); a marked member that is also ignored is not a member
-  and stays silent; a get-only member that a constructor parameter binds may be required, as before.
+  and stays silent; a get-only member that a constructor parameter binds may be required, as before. A required marker on an override of a
+  get-only virtual property (a covariant override included), which was ignored in 0.1.1 and before because only the virtual
+  member was read, now applies to the member as the entry below says, and is therefore reported as JSONLITE009 when no
+  constructor parameter binds the member.
+- The name, `required`, string-enum and `[JsonConverter]` attributes of a property slot, and the attributes json.lite reports as
+  unsupported, are read as the ignore attribute is (0.1.1): from the most derived declaration of the slot (the virtual member
+  and its overrides) that carries one of the kind, each kind on its own, and not from the virtual member alone. This changes
+  the wire of a type whose override carries a different attribute than the virtual member: `[JsonLiteName("b")]` on an override
+  over a virtual member named `"a"` is now written as `"b"` (it was `"a"`), a `[JsonLiteRequired]`, `[JsonRequired]` or string-enum
+  marker on any declaration of the chain (the virtual member, a middle override or the leaf) applies to the member, and an override's `[JsonConverter]` replaces the virtual member's (the string
+  enum converter on an override over a custom converter is no longer reported, a custom one over a string enum converter is). An
+  ignored override keeps its own JSON name and its place in the order. A JSON name now comes from the most derived declaration
+  that carries a name, so an override renamed to the JSON name of another member of the type that is written is reported as JSONLITE006 (it
+  was not, while the virtual member's name differed), and an override renamed away from the name another member has,
+  where the virtual member's name collided, is no longer reported. A covariant override reads its attributes by the same rule (its
+  name and required marker now apply); the type is still the virtual member's. A member that hides a base member (`new`) still starts a
+  slot of its own and inherits nothing. See [supported shapes](supported-shapes.md).
 - The optional constructor parameter of type `float` or `double` (or nullable) whose default is `NaN`, `PositiveInfinity` or
   `NegativeInfinity` no longer produces a reader that does not compile. The default was written as its round-trip text with a
   suffix, so `double.NaN` became `NaND` and the infinities `InfinityD` (CS0103, whether the parameter is bound to a serialized
