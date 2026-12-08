@@ -4,6 +4,16 @@
 
 ## Unreleased
 
+- A required marker on a member that nothing can assign is now JSONLITE009, instead of a generated reader that does not
+  compile. A property with no setter or `init` accessor that is public and no binding constructor parameter, carrying
+  `[JsonLiteRequired]` or `[JsonRequired]` (or the C# `required` modifier with a setter that is not public), made the reader
+  test a "seen" flag that was never declared (CS0103, `s0` does not exist). The generator now reports the member as an error
+  naming the type and the member, once per member, and still writes a reader that compiles, so no second error follows.
+  A get-only property without a marker is unchanged (written, not read); a marked member that is also ignored is not a member
+  and stays silent; a get-only member that a constructor parameter binds may be required, as before. A required marker on an override of a
+  get-only virtual property (a covariant override included), which was ignored in 0.1.1 and before because only the virtual
+  member was read, now applies to the member as the entry below says, and is therefore reported as JSONLITE009 when no
+  constructor parameter binds the member.
 - The name, `required`, string-enum and `[JsonConverter]` attributes of a property slot, and the attributes json.lite reports as
   unsupported, are read as the ignore attribute is (0.1.1): from the most derived declaration of the slot (the virtual member
   and its overrides) that carries one of the kind, each kind on its own, and not from the virtual member alone. This changes

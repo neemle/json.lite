@@ -36,11 +36,14 @@
   `default`; except when the chosen constructor carries `[SetsRequiredMembers]`, which leaves them to the constructor (a settable
   one is then assigned afterwards, and only when the input has it).
 - **`[JsonLiteRequired]` or `[JsonRequired]`.** A missing member that carries it is refused, as for `required`; the member is assigned the way its
-  accessor allows (constructor, `init` or setter).
+  accessor allows (constructor, `init` or setter). A member nothing can assign (a get-only property, or one whose setter is not
+  public, that no constructor parameter binds) cannot be required: it is refused with JSONLITE009, and so is the C# `required`
+  modifier on such a member (in an `internal` type, `public required int X { get; internal set; }`; C# itself refuses it in a public type, CS9032).
 - **`[JsonLiteDisallowUnmapped]` or `[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]`** on a type
   refuses a member the type does not map (a get-only property counts as mapped and is skipped). Without it an unknown member is skipped.
 - **Settable properties.** Assigned only when present in the input, so initializer defaults survive.
-- **Get-only properties** are written and not read.
+- **Get-only properties** are written and not read; a required marker on one is JSONLITE009 unless a constructor parameter binds it
+  (an override that declares only the getter of a settable virtual property is assigned through the virtual member's setter, so it is not get-only here).
 - **Renaming and ignoring.** `[JsonLiteName]` or `[JsonPropertyName]`; `[JsonLiteIgnore]` or `[JsonIgnore]` (always), and
   with the condition `WhenWritingNull`, or `WhenWritingDefault` (left out when the value equals `default(T)`, compared with
   `EqualityComparer<T>.Default`; still read), or `Never`. Other attribute names can be added by build property.
