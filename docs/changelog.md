@@ -2,7 +2,7 @@
 
 # Changelog
 
-## Unreleased
+## 0.1.2
 
 - A required marker on a member that nothing can assign is now JSONLITE009, instead of a generated reader that does not
   compile. A property with no setter or `init` accessor that is public and no binding constructor parameter, carrying
