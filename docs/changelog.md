@@ -2,6 +2,12 @@
 
 # Changelog
 
+## Unreleased
+
+- Neemle.CSharpComposer 0.8.0 (was 0.7.1). The code generated for the test fixtures is byte for byte what 0.7.1 produced.
+- Emitter contract version 5: an embedding generator must be built against Composer 0.8.0 and move to it together with
+  json.lite (the contract pins the Composer version, see [emitter API](emitter-api.md)).
+
 ## 0.1.2
 
 - A required marker on a member that nothing can assign is now JSONLITE009, instead of a generated reader that does not
